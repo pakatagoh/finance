@@ -76,3 +76,35 @@ After generating templates, run `go test ./...`. With `DATABASE_URL` set to a
 **disposable** PostgreSQL database allowing schema creation, run
 `go test -tags=integration ./cmd/finance -run MCP`. The test uses a temporary
 schema, embedded migrations, synthetic transactions and an actual MCP client.
+
+## Local stdio bridge
+
+For clients without custom HTTP headers, run `finance mcp-bridge` locally.
+This is a client, not another server deployment. It requires no database
+credentials, Python or listening port. It forwards one JSON-RPC message per
+line to this app's stateless HTTPS endpoint, without following redirects.
+
+1. Install `age` and build the binary after generating templates:
+   `go build -o "$HOME/.local/bin/finance" ./cmd/finance`.
+2. Under the OS user config directory (`$XDG_CONFIG_HOME` or `~/.config` on
+   Linux), create a private `finance-mcp` directory (mode 0700). Store the
+   encrypted token there as `pi-token.age`. For a new token, before unsetting
+   the shell variable above, use `printf %s "$token" | age -r "$recipient" -o pi-token.age`
+   in that directory, where `recipient` is the public age recipient. Use a
+   separate identity file readable without prompts. The expected plaintext is
+   exactly 64 lowercase hex characters, not the server digest.
+3. In the same directory write `bridge.json`, substituting trusted absolute
+   paths and the private HTTPS URL. Protect this file from modification; it
+   selects both the executable and the destination of the decrypted token.
+
+   ```json
+   {
+     "endpoint": "https://finance.example.org/mcp",
+     "age": "/usr/bin/age",
+     "identity": "/absolute/path/to/identity.txt"
+   }
+   ```
+
+4. Configure the MCP client with the absolute path to `finance` as its stdio
+   command and `mcp-bridge` as its sole argument. Restart the bridge after
+   rotating the token; decryption happens once on startup.

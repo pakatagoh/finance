@@ -3,6 +3,7 @@
 //	finance migrate            apply embedded Goose PostgreSQL migrations
 //	finance serve              run the HTTP server
 //	finance mcp                run the read-only MCP server
+//	finance mcp-bridge         bridge local stdio to the remote MCP server
 //	finance seed initial-categories
 //	                            seed the initial category set once
 package main
@@ -19,7 +20,7 @@ const version = "0.0.0-dev"
 
 func execute(args []string, out, errOut io.Writer) error {
 	if len(args) == 0 {
-		return fmt.Errorf("usage: finance <migrate|serve|mcp|categorize|seed>")
+		return fmt.Errorf("usage: finance <migrate|serve|mcp|mcp-bridge|categorize|seed>")
 	}
 	switch args[0] {
 	case "migrate":
@@ -27,6 +28,11 @@ func execute(args []string, out, errOut io.Writer) error {
 			return fmt.Errorf("usage: finance migrate")
 		}
 		return migrateCommand(context.Background(), out, errOut)
+	case "mcp-bridge":
+		if len(args) != 1 {
+			return fmt.Errorf("usage: finance mcp-bridge")
+		}
+		return bridgeCommand(context.Background(), os.Stdin, out)
 	case "mcp":
 		if len(args) != 1 {
 			return fmt.Errorf("usage: finance mcp")
@@ -42,7 +48,7 @@ func execute(args []string, out, errOut io.Writer) error {
 	case "seed":
 		return seedCommand(context.Background(), args[1:], out, errOut)
 	default:
-		return fmt.Errorf("unknown command %q (want migrate, serve, mcp, categorize, or seed)", args[0])
+		return fmt.Errorf("unknown command %q (want migrate, serve, mcp, mcp-bridge, categorize, or seed)", args[0])
 	}
 }
 

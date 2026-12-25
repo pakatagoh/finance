@@ -7,6 +7,7 @@ transactions.
 - Server-rendered UI with no client-side state framework
 - Authenticated ingestion API for importing source transactions
 - Category and notes editing through the browser UI
+- Optional [read-only MCP server](docs/mcp.md) for agent queries (`finance mcp`)
 
 ## Getting started
 

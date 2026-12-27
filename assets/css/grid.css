@@ -162,8 +162,28 @@
 .g-month summary { padding-inline: 12px; gap: 8px; font: 600 13px/1 var(--type); list-style: none; white-space: nowrap; }
 .g-month summary::-webkit-details-marker { display: none; }
 .g-month summary svg { width: 16px; }
-.g-month form { width: min(272px, 78vw); display: grid; gap: 12px; padding: 16px; position: absolute; top: calc(100% + 8px); right: 0; background: var(--paper); border: 1px solid var(--edge); border-radius: var(--radius); box-shadow: 0 12px 38px #00143220; }
-.g-month input { min-width: 0; width: 100%; background: var(--bg); border: 1px solid var(--edge); padding: 10px; font: 16px var(--type); }
+.g-month form { width: min(272px, 78vw); display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 16px; position: absolute; top: calc(100% + 8px); right: 0; background: var(--paper); border: 1px solid var(--edge); border-radius: var(--radius); box-shadow: 0 12px 38px #00143220; }
+/* Keep horizontal padding and borders off the native iOS month control. */
+.g-month label { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.g-month-field { display: grid; grid-template-columns: minmax(0, 1fr); align-items: center; min-height: 46px; padding-inline: 10px; background: var(--bg); border: 1px solid var(--edge); border-radius: var(--radius); }
+.g-month-field:focus-within { outline: 2px solid var(--accent); outline-offset: 3px; }
+.g-month-field input {
+    display: block;
+    appearance: none;
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+    height: 24px;
+    padding: 0;
+    border: 0;
+    outline: none;
+    background: transparent;
+    color: inherit;
+    font-size: 16px;
+    line-height: 1.4;
+}
+.g-month input { font-family: var(--type); }
 .g-report-head { gap: 16px; }
 .g-report-head h1 { margin-top: 4px; }
 .g-filters { max-width: 100%; }
@@ -190,7 +210,7 @@
     .g-brand svg { width: 29px; height: 29px; }
     .g-tools { gap: 6px; }
     .g-month summary { gap: 5px; font-size: 12px; padding-inline: 8px; }
-    .g-month form { right: -40px; }
+    .g-month form { right: -44px; }
     .g-report-head { gap: 12px; }
     .g-nav { padding: 5px 8px max(5px,env(safe-area-inset-bottom)); }
     .g-nav a { flex-direction: column; gap: 4px; padding: 6px 2px; font-size: 11px; letter-spacing: -.06em; }

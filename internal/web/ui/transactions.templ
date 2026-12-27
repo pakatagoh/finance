@@ -239,7 +239,12 @@ templ TransactionFilters(nonce string, p transactions.Page) {
 		<details class="tx-extra-filters" open?={ p.Filter.Direction != "" }>
 			<summary>More filters</summary>
 			<div class="tx-extra-row">
-				<label>Month<input class="tx-field" name="month" type="month" value={ p.Filter.Month }/></label>
+				<label class="tx-month">
+					Month
+					<span class="g-month-field">
+						<input name="month" type="month" value={ p.Filter.Month }/>
+					</span>
+				</label>
 				<label>Currency<input class="tx-field" name="currency" value={ p.Filter.Currency } placeholder="Any currency" maxlength="3" pattern="[A-Za-z]{3}" title="Three-letter currency code"/></label>
 				<label>
 					Direction

@@ -74,8 +74,12 @@ templ monthPicker(path string, scope url.Values) {
 			@Icon("down")
 		</summary>
 		<form method="get" action={ templ.URL(path) }>
-			<label for="period">Reporting month</label>
-			<input type="month" name="month" id="period" value={ scope.Get("month") } max={ current } required/>
+			<label for="period">
+				Reporting month
+				<span class="g-month-field">
+					<input type="month" name="month" id="period" value={ scope.Get("month") } max={ current } required/>
+				</span>
+			</label>
 			for _, key := range []string{"bank","currency"} {
 				if scope.Get(key)!="" {
 					<input type="hidden" name={ key } value={ scope.Get(key) }/>

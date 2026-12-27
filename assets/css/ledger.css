@@ -17,7 +17,9 @@
 .tx-extra-row { grid-template-columns: repeat(3, minmax(0, 1fr)); margin-top: 8px; max-width: 660px; }
 .tx-extra-row > label,
 .tx-edit-field { display: grid; gap: 6px; min-width: 0; font-size: 13px; }
-.tx-extra-row > label { color: var(--soft); }
+.tx-extra-row > label { grid-template-columns: minmax(0, 1fr); color: var(--soft); }
+.tx-month .g-month-field { background: var(--paper); color: var(--ink); }
+.tx-extra-row .tx-field { min-height: 46px; }
 .tx-extra-filters > summary {
   width: fit-content;
   max-width: 100%;
@@ -194,6 +196,7 @@
 
 @media (max-width: 570px) {
   .tx-filter-row, .tx-extra-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .tx-month { grid-column: 1 / -1; }
   .tx-filter-row .tx-button, .tx-search { width: 100%; }
   .tx-field { font-size: 16px; }
   .tx-row {

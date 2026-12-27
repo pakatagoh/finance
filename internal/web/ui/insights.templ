@@ -1,0 +1,167 @@
+package ui
+
+import (
+    "fmt"
+    "strconv"
+)
+
+templ insightSwitch(label string, choices []insightChoice) {
+    <nav class="g-switch" aria-label={ label }>
+        for _, choice := range choices {
+            <a class={ templ.KV("active", choice.Active) } aria-current={ strconv.FormatBool(choice.Active) } href={ templ.URL(choice.URL) }>{ choice.Label }</a>
+        }
+    </nav>
+}
+
+templ Flow(d Dashboard) {
+    {{ f := makeFlow(d) }}
+    <div class="ins-flow-metrics" role="group" aria-label="Money flow totals">
+        for _, metric := range f.Metrics {
+            <a class={ "g-panel ins-flow-metric", metric.Class } href={ templ.URL(metric.URL) }>
+                <span class="g-label ins-flow-metric-label"><i class="ins-flow-dot" aria-hidden="true"></i>{ metric.Label }</span>
+                <b>{ flowMetricValue(metric, d.Currency) }</b>
+            </a>
+        }
+    </div>
+    <section class="g-panel g-blue ins-flow-panel" id="outgoing-methods" aria-labelledby="outgoing-methods-title">
+        <div class="g-split g-wrap ins-flow-head">
+            <h2 id="outgoing-methods-title">Outgoing by method</h2>
+            @insightSwitch("Measure outgoing flow", f.Modes)
+        </div>
+        <div class={ "ins-flow-area", templ.KV("ins-flow-empty", len(f.Methods) == 0) }>
+            <div class="ins-flow-source">
+                <div class="g-label">All methods</div>
+                <div class="ins-flow-total">{ insightEntries(f.DebitCount, "debit", "debits") }</div>
+                <small>Including transfers</small>
+            </div>
+            if len(f.Methods) == 0 {
+                <p class="g-muted">No debits in this period.</p>
+            } else {
+                @flowRibbons(f)
+                <div class="ins-flow-key">
+                    for _, method := range f.Methods {
+                        <a class={ "ins-flow-method", method.Class, templ.KV("ins-flow-selected", method.Selected) } href={ templ.URL(method.URL) } aria-current={ strconv.FormatBool(method.Selected) }>
+                            <i class="ins-flow-dot" aria-hidden="true"></i>
+                            <span class="ins-flow-method-meta">
+                                <small>{ method.Label }</small>
+                                if f.ByCount {
+                                    <b>{ strconv.Itoa(method.Count) }</b>
+                                } else {
+                                    <b>{ Money(method.Total, d.Currency) }</b>
+                                }
+                            </span>
+                            <b class="ins-flow-share">{ method.Share }</b>
+                        </a>
+                    }
+                </div>
+            }
+        </div>
+        <div class="g-split g-wrap ins-flow-end">
+            if f.Selected != nil {
+                <small>{ f.Selected.Label + " · " + insightEntries(f.Selected.Count, "entry", "entries") }</small>
+                <a class="g-link" href={ templ.URL(f.ListURL) }>View debits @Icon("right")</a>
+            } else {
+                <small>Net flow = incoming − outgoing</small>
+                <a class="g-link" href={ templ.URL(f.ListURL) }>All debits @Icon("right")</a>
+            }
+        </div>
+    </section>
+}
+
+templ flowRibbons(f flowView) {
+    <svg class="ins-flow-art" viewBox="0 0 310 280" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+        <defs>
+            for _, method := range f.Methods {
+                <linearGradient id={ method.Gradient } class={ method.Class }>
+                    <stop class="ins-flow-gradient-start" stop-opacity=".52"></stop>
+                    <stop class="ins-flow-gradient-end" offset="1" stop-opacity=".93"></stop>
+                </linearGradient>
+            }
+        </defs>
+        for _, method := range f.Methods {
+            <a href={ templ.URL(method.URL) } tabindex="-1" class={ method.Class, templ.KV("ins-flow-dim", f.Selected != nil && !method.Selected) }>
+                <title>{ method.Label + " · " + method.Share }</title>
+                <path d={ method.Path } fill={ "url(#" + method.Gradient + ")" }></path>
+                <rect class="ins-flow-target" x="294" y={ method.Y } width="6" height={ method.Height } rx="2"></rect>
+            </a>
+        }
+        <rect class="ins-flow-origin" x="3" y="44" width="8" height="192" rx="3"></rect>
+    </svg>
+}
+
+templ Merchants(d Dashboard) {
+    {{ v := makeMerchants(d) }}
+    <div class={ "ins-regulars", templ.KV("ins-regulars-empty", len(v.Ranks) == 0) }>
+        if len(v.Ranks) > 0 {
+            @merchantTicket(d, v.Ranks[v.Selected], v.Selected + 1, len(v.Ranks))
+        }
+        <section class="g-panel ins-ranking" id="merchant-ranking" aria-labelledby="merchant-ranking-title">
+            <div class="g-split g-wrap">
+                <h2 id="merchant-ranking-title">Merchant ranking</h2>
+                @insightSwitch("Sort merchant ranking", v.Sorts)
+            </div>
+            <p class="ins-ranking-sub">Repeat card charges · bars show daily counts</p>
+            if len(v.Ranks) == 0 {
+                <p class="ins-ranking-empty">No repeat card merchants in this period.</p>
+            } else {
+                <ol class="ins-ranking-list">
+                    for i, m := range v.Ranks {
+                        <li>
+                            <a class={ "ins-rank", templ.KV("ins-rank-chosen", i == v.Selected) } href={ templ.URL(d.URL("shop", strconv.Itoa(i + 1)) + ticketFragment) } aria-current={ strconv.FormatBool(i == v.Selected) }>
+                                <span class="avatar" aria-hidden="true">{ strconv.Itoa(i + 1) }</span>
+                                <span class="ins-rank-meta">
+                                    <b class="g-clip" title={ m.Name }>{ m.Name }</b>
+                                    <small>{ insightEntries(m.Count, "charge", "charges") }</small>
+                                </span>
+                                @merchantSpark(m.Days)
+                                <b class="g-amt ins-rank-amount">{ Money(m.Total, d.Currency) }</b>
+                            </a>
+                        </li>
+                    }
+                </ol>
+            }
+        </section>
+    </div>
+}
+
+templ merchantTicket(d Dashboard, m *merchantRank, rank, total int) {
+    <section class="ins-ticket" id="merchant-ticket" aria-labelledby="merchant-ticket-title">
+        <div>
+            <div class="g-split">
+                <div class="ins-ticket-no">{ fmt.Sprintf("No. %02d / %d regulars", rank, total) }</div>
+                <div class="ins-ticket-stamp" aria-hidden="true">{ m.initial() }</div>
+            </div>
+            <h2 class="ins-ticket-name" id="merchant-ticket-title">{ m.Name }</h2>
+            <div class="ins-ticket-totals g-flex g-wrap">
+                <strong>{ Money(m.Total, d.Currency) }</strong>
+                <small>{ "· " + Money(m.average(), d.Currency) + " avg." }</small>
+            </div>
+        </div>
+        <div class="ins-ticket-perfs" aria-hidden="true"></div>
+        <div>
+            <div class="g-split g-wrap">
+                <b>{ insightEntries(m.Count, "charge", "charges") }</b>
+                <small>{ insightEntries(m.activeDays(), "active day", "active days") + " in " + d.Month.Format("Jan") }</small>
+            </div>
+            <div class="ins-stamp-grid" role="group" aria-label="Daily card charge counts">
+                for i, count := range m.Days {
+                    <span class={ templ.KV("ins-stamp-filled", count > 0) } title={ merchantStampTitle(d, i, count) }>{ strconv.Itoa(i + 1) }</span>
+                }
+            </div>
+            <a class="ins-ticket-cta" href={ templ.URL(d.List("type", "cards", "direction", "debit", "merchant", m.Name)) }>
+                See charges @Icon("right")
+            </a>
+        </div>
+    </section>
+}
+
+templ merchantSpark(days []int) {
+    if len(days) > 0 {
+        <svg class="ins-spark" viewBox={ fmt.Sprintf("0 0 %d 29", 5 * len(days)) } preserveAspectRatio="none" aria-hidden="true" focusable="false">
+            for i, count := range days {
+                {{ h := merchantSparkHeight(count) }}
+                <rect class={ templ.KV("ins-spark-empty-day", count == 0) } x={ strconv.Itoa(i * 5) } y={ strconv.Itoa(29 - h) } width="4" height={ strconv.Itoa(h) } rx=".7"></rect>
+            }
+        </svg>
+    }
+}

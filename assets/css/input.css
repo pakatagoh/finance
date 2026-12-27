@@ -2,6 +2,10 @@
    daisyUI is loaded via the documented standalone-CLI flow
    (daisyui.mjs / daisyui-theme.mjs from daisyUI GitHub releases, vendored next to this file). */
 @import "tailwindcss";
+@import "./grid.css";
+@import "./overview.css";
+@import "./insights.css";
+@import "./ledger.css";
 @plugin "./daisyui.mjs";
 /* Optional for custom themes – see https://daisyui.com/docs/themes/#how-to-add-a-new-custom-theme */
 @plugin "./daisyui-theme.mjs" {

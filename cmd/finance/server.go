@@ -30,13 +30,10 @@ func newHTTPServer(pool *pgxpool.Pool, logger *slog.Logger, token, origin string
 	transactionList := transactions.NewListUseCase(storagepostgres.TransactionListRepository{Store: uiStore})
 	transactionDetail := transactions.NewDetailUseCase(uiStore)
 	uiMux.Handle("GET /static/", http.StripPrefix("/static/", http.FileServer(http.Dir("static"))))
-	uiMux.Handle("GET /", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/" {
-			http.Redirect(w, r, "/transactions", http.StatusFound)
-			return
-		}
-		http.NotFound(w, r)
-	}))
+	reports := web.DashboardHandler(storagepostgres.DashboardRepository{Pool: pool}, logger)
+	uiMux.Handle("GET /{$}", reports)
+	uiMux.Handle("GET /flow", reports)
+	uiMux.Handle("GET /merchants", reports)
 	uiMux.Handle("GET /transactions", web.TransactionsHandlerWithLogger(transactionList, logger))
 	transactionDetailHandler := web.TransactionDetailHandlerWithLogger(transactionDetail, logger)
 	uiMux.Handle("GET /transactions/{uuid}", transactionDetailHandler)

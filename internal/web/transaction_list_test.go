@@ -7,6 +7,8 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -48,7 +50,7 @@ func TestTransactionsHandlerQueryFailureRendersUsableHTML(t *testing.T) {
 			if doc.Find("#transaction-results").Length() != 1 || !strings.Contains(doc.Find("[role=alert]").Text(), "We couldn’t load your transactions") {
 				t.Fatalf("missing list error: %s", w.Body.String())
 			}
-			if doc.Find(`input[name=bank][value="DBS"]`).Length() != 1 || doc.Find(`input[name=type][value="card"]`).Length() != 1 || doc.Find(`input[name=category][value="Food"]`).Length() != 1 {
+			if doc.Find(`select[name=bank] option[value="DBS"][selected]`).Length() != 1 || doc.Find(`select[name=type] option[value="card"][selected]`).Length() != 1 || doc.Find(`select[name=category] option[value="Food"][selected]`).Length() != 1 {
 				t.Fatalf("filters not preserved: %s", w.Body.String())
 			}
 			retry := doc.Find(`[role=alert] a[href="/transactions?bank=DBS&category=Food&page=2&type=card"]`)
@@ -58,7 +60,7 @@ func TestTransactionsHandlerQueryFailureRendersUsableHTML(t *testing.T) {
 			if tc.hx && strings.Contains(w.Body.String(), "<html") {
 				t.Fatalf("HTMX response contains shell")
 			}
-			if !tc.hx && (doc.Find("html").Length() != 1 || doc.Find("header a").Text() != "Finance") {
+			if !tc.hx && (doc.Find("html").Length() != 1 || doc.Find("header a.g-brand").Text() != "Finance") {
 				t.Fatalf("normal response missing shell")
 			}
 		})
@@ -137,7 +139,7 @@ func TestTransactionsHandlerFullAndHTMX(t *testing.T) {
 	w := httptest.NewRecorder()
 	h.ServeHTTP(w, r)
 	body := w.Body.String()
-	if w.Code != 200 || !strings.Contains(body, "03 January 2026 00:00") || !strings.Contains(body, "-SGD 12.50") || !strings.Contains(body, "page=1") {
+	if w.Code != 200 || !strings.Contains(body, "03 January 2026 00:00") || !strings.Contains(body, "−$12.50") || !strings.Contains(body, "page=1") {
 		t.Fatalf("full response missing expected content: code=%d body=%s", w.Code, body)
 	}
 	if s.gotFilter.Bank != "DBS" || s.gotFilter.Type != "card" || s.gotPage != 2 {
@@ -156,19 +158,84 @@ func TestTransactionsHandlerFullAndHTMX(t *testing.T) {
 	}
 }
 
-func TestTransactionsHandlerColumnsAndDetailAction(t *testing.T) {
-	s := &listStoreStub{page: transactions.Page{Total: 1, Items: []transactions.ListItem{{ID: "abc", MerchantPayee: "Shop", Category: "Food", Bank: "DBS", Type: "card", Currency: "SGD", Direction: "debit", AmountMinor: 1250}}}}
+func TestTransactionsHandlerRendersSGTGroupAndDetailAction(t *testing.T) {
+	date := time.Date(2026, 1, 2, 16, 0, 0, 0, time.UTC)
+	s := &listStoreStub{page: transactions.Page{Total: 3, Page: 1, Items: []transactions.ListItem{
+		{ID: "abc", OccurredAt: date.Add(time.Hour), MerchantPayee: "Shop", Category: "Food", Bank: "Bank A", Kind: "credit_card", MaskedSuffix: "1234", Currency: "SGD", Direction: "debit", AmountMinor: 1250},
+		{ID: "def", OccurredAt: date, MerchantPayee: "Payee", Direction: "credit", Currency: "EUR", AmountMinor: 100},
+		{ID: "ghi", OccurredAt: date.Add(-time.Second)},
+	}}}
 	w := httptest.NewRecorder()
 	TransactionsHandler(s).ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/transactions", nil))
 	doc := parseHTML(t, w.Body.String())
-	headers := doc.Find("table thead th")
-	for i, want := range []string{"Date (SGT)", "Amount", "Merchant / Payee", "Category", "Bank", "Type", "Account", "Actions"} {
-		if got := strings.TrimSpace(headers.Eq(i).Text()); got != want {
-			t.Fatalf("header %d = %q, want %q", i+1, got, want)
+	groups := doc.Find(".tx-group time")
+	rows := doc.Find(".tx-rows")
+	if groups.Length() != 2 || groups.Eq(0).AttrOr("datetime", "") != "2026-01-03" || groups.Eq(1).AttrOr("datetime", "") != "2026-01-02" || rows.Eq(0).Find("li").Length() != 2 || rows.Eq(1).Find("li").Length() != 1 {
+		t.Fatalf("wrong Singapore date groups: %s", w.Body.String())
+	}
+	if link := rows.Find("a").First(); link.AttrOr("href", "") != "/transactions/abc" || !strings.Contains(link.Text(), "View transaction") || !strings.Contains(link.Text(), "01:00") {
+		t.Fatalf("detail link missing: %s", w.Body.String())
+	}
+	for _, want := range []string{"Shop", "Food", "Bank A", "Credit card", "•••• 1234", "−$12.50", "+EUR 1.00"} {
+		if !strings.Contains(rows.Text(), want) {
+			t.Errorf("missing %s: %s", want, rows.Text())
 		}
 	}
-	row := doc.Find("table tbody tr").First()
-	if row.Find(`td:eq(2) a`).Length() != 0 || doc.Find(`table tbody td:last-child a`).Text() != "View" || doc.Find(`table tbody td:last-child a`).AttrOr("href", "") != "/transactions/abc" {
-		t.Fatalf("merchant should not be the detail link; row=%s body=%s", row.Text(), w.Body.String())
+}
+
+func TestTransactionsDrilldownFiltersPersistAcrossPaginationAndDetail(t *testing.T) {
+	values := url.Values{
+		"month": {"2026-02"}, "currency": {"EUR"}, "bank": {"Bank B"},
+		"type": {"cards"}, "direction": {"debit"}, "category": {"uncategorized"},
+		"day": {"28"}, "merchant": {"Shop / Café & Co"}, "q": {"offer < 10%"}, "page": {"2"},
+	}
+	wantFilter := transactions.Filter{Month: "2026-02", Currency: "EUR", Bank: "Bank B", Type: "cards", Direction: "debit", Category: "uncategorized", Day: "28", Merchant: "Shop / Café & Co", Q: "offer < 10%"}
+	s := &listStoreStub{page: transactions.Page{Total: 101, Page: 2, Items: []transactions.ListItem{{ID: "abc", MerchantPayee: "Shop / Café & Co"}}}}
+	path := "/transactions?" + values.Encode()
+	w := httptest.NewRecorder()
+	TransactionsHandler(s).ServeHTTP(w, httptest.NewRequest(http.MethodGet, path, nil))
+	doc := parseHTML(t, w.Body.String())
+	if w.Code != http.StatusOK || s.gotFilter != wantFilter || s.gotPage != 2 {
+		t.Fatalf("request: %d filter=%+v page=%d", w.Code, s.gotFilter, s.gotPage)
+	}
+	form := doc.Find(".tx-filters")
+	for key, want := range values {
+		if key == "page" {
+			continue
+		}
+		field := form.Find(`[name="` + key + `"]`)
+		if field.Is("select") {
+			field = field.Find("option[selected]")
+		}
+		if field.AttrOr("value", "") != want[0] {
+			t.Errorf("wrong form value for %s: %q", key, field.AttrOr("value", ""))
+		}
+	}
+	checkLink := func(raw, wantPath string, wantQuery url.Values) {
+		t.Helper()
+		parsed, err := url.Parse(raw)
+		if err != nil || parsed.Path != wantPath || !reflect.DeepEqual(parsed.Query(), wantQuery) {
+			t.Errorf("wrong URL: %q, want %s?%s", raw, wantPath, wantQuery.Encode())
+		}
+	}
+	detail := doc.Find(".tx-row").AttrOr("href", "")
+	checkLink(detail, "/transactions/abc", url.Values{"return_to": {path}})
+	values.Set("page", "3")
+	next := doc.Find(".tx-pagination a").FilterFunction(func(_ int, link *goquery.Selection) bool { return link.Text() == "Next" })
+	checkLink(next.AttrOr("href", ""), "/transactions", values)
+	if next.AttrOr("hx-get", "") != next.AttrOr("href", "") || next.AttrOr("hx-push-url", "") != "true" {
+		t.Error("HTMX pagination URL or history handling differed from native navigation")
+	}
+	values.Del("page")
+	values.Del("merchant")
+	checkLink(doc.Find(`.tx-filter-pill[aria-label^="Clear merchant filter"]`).AttrOr("href", ""), "/transactions", values)
+}
+
+func TestLedgerClearedMonthAndCurrencyCase(t *testing.T) {
+	s := &listStoreStub{page: transactions.Page{Page: 1}}
+	rec := httptest.NewRecorder()
+	TransactionsHandler(s).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/transactions?month=&day=2&currency=sgd", nil))
+	if rec.Code != 200 || s.gotFilter != (transactions.Filter{Currency: "SGD"}) {
+		t.Fatalf("unexpected scope %+v", s.gotFilter)
 	}
 }

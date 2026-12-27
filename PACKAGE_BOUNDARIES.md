@@ -8,6 +8,7 @@ composition and parallel changes predictable.
 cmd/finance/          single binary and command wiring
 internal/api/         authenticated ingestion API handlers and middleware
 internal/config/      environment configuration and validation
+internal/dashboard/   monthly reports, reporting scope and card-spending rules
 internal/financemcp/  authenticated read-only MCP tools and their report queries
 internal/mcpbridge/   local stdio client transport for the remote Finance MCP
 internal/migrations/  embedded Goose SQL migration loader

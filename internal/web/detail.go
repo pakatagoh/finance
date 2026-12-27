@@ -32,7 +32,7 @@ var errInvalidDetailForm = errors.New("invalid detail form")
 
 func backURL(raw string) string {
 	u, err := url.Parse(raw)
-	if raw == "" || err != nil || strings.Contains(raw, "\\") || !strings.HasPrefix(raw, "/") || strings.HasPrefix(raw, "//") || u.IsAbs() || u.Host != "" || strings.HasPrefix(u.Path, "//") {
+	if raw == "" || err != nil || strings.Contains(raw, "\\") || !strings.HasPrefix(raw, "/") || strings.HasPrefix(raw, "//") || u.IsAbs() || u.Host != "" || strings.HasPrefix(u.Path, "//") || strings.Contains(u.Path, "\\") {
 		return "/transactions"
 	}
 	return raw
@@ -91,6 +91,7 @@ func TransactionDetailHandlerWithLogger(store detailUseCase, logger *slog.Logger
 			return
 		}
 		back := backURL(r.URL.Query().Get("return_to"))
+		w.Header().Add("Vary", "HX-Request")
 		if r.Method == http.MethodPatch && !isHTMX(r) {
 			http.Error(w, "PATCH requires an HTMX request", http.StatusBadRequest)
 			return

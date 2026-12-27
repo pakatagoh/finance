@@ -8,9 +8,20 @@ import (
 const PageSize = 25
 
 type Filter struct {
-	Bank     string
-	Type     string
-	Category string
+	Month     string // YYYY-MM in Singapore time
+	Currency  string
+	Bank      string
+	Type      string // exact kind, or "cards" for card debits
+	Direction string
+	Category  string // slug, or "uncategorized" for no category
+	Day       string // optional day of Month in Singapore time
+	Merchant  string // exact displayed merchant/payee
+	Q         string // case-insensitive literal substring
+}
+
+type CategoryOption struct {
+	Value string
+	Label string
 }
 
 type ListItem struct {
@@ -31,10 +42,12 @@ type ListItem struct {
 }
 
 type Page struct {
-	Items  []ListItem
-	Total  int
-	Page   int
-	Filter Filter
+	Items      []ListItem
+	Total      int
+	Page       int
+	Filter     Filter
+	Banks      []string
+	Categories []CategoryOption
 }
 
 type ListRepository interface {

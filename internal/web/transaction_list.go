@@ -4,8 +4,8 @@ import (
 	"context"
 	"log/slog"
 	"net/http"
-	"net/url"
 	"strconv"
+	"strings"
 
 	"github.com/a-h/templ"
 	"github.com/pakatagoh/finance/internal/transactions"
@@ -33,29 +33,34 @@ func transactionsHandler(store transactionListQuerier, logger *slog.Logger) http
 			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 			return
 		}
-		page, _ := strconv.Atoi(r.URL.Query().Get("page"))
-		filter := transactions.Filter{Bank: r.URL.Query().Get("bank"), Type: r.URL.Query().Get("type"), Category: r.URL.Query().Get("category")}
+		query := r.URL.Query()
+		page, _ := strconv.Atoi(query.Get("page"))
+		page = max(1, page)
+		filter := transactions.Filter{
+			Month:     query.Get("month"),
+			Currency:  strings.ToUpper(strings.TrimSpace(query.Get("currency"))),
+			Bank:      query.Get("bank"),
+			Type:      query.Get("type"),
+			Direction: query.Get("direction"),
+			Category:  query.Get("category"),
+			Day:       query.Get("day"),
+			Merchant:  query.Get("merchant"),
+			Q:         strings.TrimSpace(query.Get("q")),
+		}
+		// Clearing the month also removes its calendar drilldown.
+		if query.Has("month") && filter.Month == "" {
+			filter.Day = ""
+		}
+		w.Header().Add("Vary", "HX-Request")
 		p, err := store.Execute(r.Context(), filter, page)
 		if err != nil {
 			logger.ErrorContext(r.Context(), "load transaction list", "error", "storage failure")
 			p = transactions.Page{Filter: filter, Page: page}
-			retryValues := url.Values{}
-			if filter.Bank != "" {
-				retryValues.Set("bank", filter.Bank)
+			retryPage := page
+			if query.Get("page") == "" {
+				retryPage = 0
 			}
-			if filter.Type != "" {
-				retryValues.Set("type", filter.Type)
-			}
-			if filter.Category != "" {
-				retryValues.Set("category", filter.Category)
-			}
-			if rawPage := r.URL.Query().Get("page"); rawPage != "" {
-				retryValues.Set("page", rawPage)
-			}
-			retryURL := "/transactions"
-			if query := retryValues.Encode(); query != "" {
-				retryURL += "?" + query
-			}
+			retryURL := ui.TransactionListURL(filter, retryPage)
 			var component templ.Component = ui.TransactionsErrorPage(CSPNonce(r.Context()), p, retryURL)
 			if isHTMX(r) {
 				component = ui.TransactionsErrorResults(CSPNonce(r.Context()), p, retryURL)
@@ -63,6 +68,7 @@ func transactionsHandler(store transactionListQuerier, logger *slog.Logger) http
 			renderHTML(w, r, http.StatusInternalServerError, component)
 			return
 		}
+		p.Filter = filter
 		var component templ.Component = ui.TransactionsPage(CSPNonce(r.Context()), p)
 		if isHTMX(r) {
 			component = ui.TransactionsResults(CSPNonce(r.Context()), p)

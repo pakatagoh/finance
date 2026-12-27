@@ -15,9 +15,15 @@ type TransactionListRepository struct {
 
 func (r TransactionListRepository) List(ctx context.Context, filter transactions.Filter, page int) (transactions.Page, error) {
 	stored, err := r.Store.ListTransactions(ctx, storage.TransactionFilter{
-		Bank:     filter.Bank,
-		Type:     filter.Type,
-		Category: filter.Category,
+		Month:     filter.Month,
+		Currency:  filter.Currency,
+		Bank:      filter.Bank,
+		Type:      filter.Type,
+		Direction: filter.Direction,
+		Category:  filter.Category,
+		Day:       filter.Day,
+		Merchant:  filter.Merchant,
+		Q:         filter.Q,
 	}, page)
 	if err != nil {
 		return transactions.Page{}, err
@@ -42,10 +48,16 @@ func (r TransactionListRepository) List(ctx context.Context, filter transactions
 			CategoryModel:      item.CategoryModel,
 		})
 	}
+	categories := make([]transactions.CategoryOption, len(stored.Categories))
+	for i, option := range stored.Categories {
+		categories[i] = transactions.CategoryOption{Value: option.Value, Label: option.Label}
+	}
 	return transactions.Page{
-		Items:  items,
-		Total:  stored.Total,
-		Page:   stored.Page,
-		Filter: filter,
+		Items:      items,
+		Total:      stored.Total,
+		Page:       stored.Page,
+		Filter:     filter,
+		Banks:      stored.Banks,
+		Categories: categories,
 	}, nil
 }

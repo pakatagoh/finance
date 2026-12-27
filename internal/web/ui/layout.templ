@@ -1,34 +1,104 @@
 package ui
 
+import (
+	"github.com/pakatagoh/finance/internal/dashboard"
+	"net/url"
+	"time"
+)
+
+var sections = []struct{ Path, Label, Icon string }{
+	{"/", "Overview", "pulse"}, {"/flow", "Flow", "flow"}, {"/merchants", "Merchants", "shop"}, {"/transactions", "Transactions", "list"},
+}
+
 templ Shell(title string, nonce string, body templ.Component) {
-<!doctype html>
-<html lang="en">
-<head>
-  <meta charset="utf-8"/>
-  <meta name="viewport" content="width=device-width, initial-scale=1"/>
-  <title>{ title } · Finance</title>
-  <link rel="stylesheet" href="/static/css/app.css"/>
-</head>
-<body>
-  <header class="navbar border-b border-base-300 bg-base-100"><div class="mx-auto w-full max-w-6xl px-4"><a class="btn btn-ghost px-0 text-xl font-bold" href="/">Finance</a></div></header>
-  <div class="mx-auto w-full max-w-6xl px-4 py-8">@body</div>
-  <script nonce={ nonce } src="/static/js/htmx.min.js"></script>
-  <script nonce={ nonce } src="/static/js/hx-live.min.js"></script>
-  <script nonce={ nonce } src="/static/js/hx-csp.min.js"></script>
-</body>
-</html>
+	@LedgerShell(title, nonce, body, "", "", "")
+}
+
+templ LedgerShell(title, nonce string, body templ.Component, month, bank, currency string) {
+	@frame(title, nonce, "/transactions", scopeValues(month, bank, currency), body)
+}
+
+templ frame(title, nonce, path string, scope url.Values, body templ.Component) {
+	<!DOCTYPE html>
+	<html lang="en">
+		<head>
+			<meta charset="utf-8"/>
+			<meta name="viewport" content="width=device-width, initial-scale=1"/>
+			<title>{ title } · Finance</title>
+			<script nonce={ nonce } src="/static/js/theme.js"></script>
+			<link rel="stylesheet" href="/static/css/app.css"/>
+		</head>
+		<body class="finance">
+			<header class="g-header">
+				<div class="g-container g-head-inner g-split">
+					<a class="g-brand" href="/"><svg aria-hidden="true" width="32" height="32" viewBox="0 0 32 32"><rect width="32" height="32" rx="2" fill="currentColor"></rect><path d="M8 7H27L23 12H6V9Q6 7 8 7ZM6 14H21L17 19H6ZM6 21H15L11 26H6Z" fill="white"></path></svg>Finance</a>
+					<nav aria-label="Main" class="g-nav">
+						for _, section := range sections {
+							<a
+								href={ templ.URL(withParams(section.Path, scope)) }
+								if section.Path==path {
+									aria-current="page"
+								}
+							>
+								@Icon(section.Icon)
+								{ section.Label }
+							</a>
+						}
+					</nav>
+					<div class="g-tools g-flex">
+						if scope.Get("month")!="" && path!="/transactions" {
+							@monthPicker(path, scope)
+						}
+						<button type="button" class="g-theme" id="theme-toggle" aria-label="Dark mode" title="Toggle dark mode" hidden>
+							@Icon("moon")
+							@Icon("sun")
+						</button>
+					</div>
+				</div>
+			</header>
+			<div class="g-container g-content">@body</div>
+			<script nonce={ nonce } src="/static/js/htmx.min.js"></script>
+			<script nonce={ nonce } src="/static/js/hx-live.min.js"></script>
+			<script nonce={ nonce } src="/static/js/hx-csp.min.js"></script>
+		</body>
+	</html>
+}
+
+templ monthPicker(path string, scope url.Values) {
+	{{ month, _ := time.Parse("2006-01", scope.Get("month")) }}
+	{{ current := time.Now().In(dashboard.Singapore).Format("2006-01") }}
+	<details class="g-month">
+		<summary>
+			@Icon("cal")
+			<span>{ month.Format("Jan 2006") }</span>
+			@Icon("down")
+		</summary>
+		<form method="get" action={ templ.URL(path) }>
+			<label for="period">Reporting month</label>
+			<input type="month" name="month" id="period" value={ scope.Get("month") } max={ current } required/>
+			for _, key := range []string{"bank","currency"} {
+				if scope.Get(key)!="" {
+					<input type="hidden" name={ key } value={ scope.Get(key) }/>
+				}
+			}
+			<div class="g-split">
+				<a class="g-link" href={ templ.URL(withParams(path, scopeValues("", scope.Get("bank"), scope.Get("currency")))) }>This month</a>
+				<button class="g-apply" type="submit">Apply</button>
+			</div>
+		</form>
+	</details>
 }
 
 templ EmptyState(message string) {
-<section class="card bg-base-100 shadow-sm"><div class="card-body"><p>{ message }</p></div></section>
+	<section class="g-panel"><p class="g-muted">{ message }</p></section>
 }
 
 templ OperationalError(nonce, message, retryURL, target string) {
-<div class="alert alert-error items-start" role="alert" aria-live="assertive">
-  <div><h2 class="font-semibold">{ message }</h2><p class="mt-1">Try again.</p><div class="mt-3"><a class="btn btn-sm btn-outline" href={ templ.URL(retryURL) } hx-get={ retryURL } hx-nonce={ nonce } hx-target={ target } hx-swap="outerHTML">Retry</a></div></div>
-</div>
+	<div class="alert alert-error items-start" role="alert" aria-live="assertive">
+		<div><h2 class="font-semibold">{ message }</h2><p class="mt-1">Try again.</p><div class="mt-3"><a class="btn btn-sm btn-outline" href={ templ.URL(retryURL) } hx-get={ retryURL } hx-nonce={ nonce } hx-target={ target } hx-swap="outerHTML">Retry</a></div></div>
+	</div>
 }
 
 templ PageHeader(title, subtitle string) {
-<div class="space-y-2"><h1 class="text-3xl font-bold tracking-tight">{ title }</h1><p class="text-base-content/70">{ subtitle }</p></div>
+	<div class="space-y-2"><h1>{ title }</h1><p class="g-muted">{ subtitle }</p></div>
 }

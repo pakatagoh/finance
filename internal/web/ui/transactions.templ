@@ -3,90 +3,394 @@ package ui
 import (
 	"fmt"
 	"net/url"
+	"slices"
 	"strconv"
 	"time"
 
 	"github.com/pakatagoh/finance/internal/transactions"
 )
 
-var singapore = time.FixedZone("Singapore", 8*60*60)
-func singaporeTime(t time.Time) string { return t.In(singapore).Format("02 January 2006 15:04") }
-func signedAmount(minor int64, currency, direction string) string { sign := "-"; if direction == "credit" { sign = "+" }; return fmt.Sprintf("%s%s %.2f", sign, currency, float64(minor)/100) }
-func transactionKind(kind string) string { switch kind { case "credit_card": return "Credit card"; case "debit_card": return "Debit card"; case "paynow": return "PayNow"; case "funds_transfer": return "Fund transfer"; case "incoming_transfer": return "Incoming transfer"; case "reversal": return "Reversal"; default: return kind } }
-func suffix(s string) string { if s == "" { return "—" }; return "•••• " + s }
-func categoryConfidence(c *float64) string { if c == nil { return "" }; return fmt.Sprintf("%.0f%%", *c*100) }
-func pageURL(f transactions.Filter, page int) string { v:=url.Values{}; if f.Bank!=""{v.Set("bank",f.Bank)};if f.Type!=""{v.Set("type",f.Type)};if f.Category!=""{v.Set("category",f.Category)};v.Set("page",strconv.Itoa(page));return "/transactions?"+v.Encode() }
+var ledgerSingapore = time.FixedZone("Singapore", 8*60*60)
+
+func singaporeTime(t time.Time) string { return t.In(ledgerSingapore).Format("02 January 2006 15:04") }
+
+func signedAmount(minor int64, currency, direction string) string {
+	if direction == "credit" {
+		return "+" + Money(minor, currency)
+	}
+	return Money(-minor, currency)
+}
+
+func transactionKind(kind string) string {
+	switch kind {
+	case "credit_card":
+		return "Credit card"
+	case "debit_card":
+		return "Debit card"
+	case "paynow":
+		return "PayNow"
+	case "funds_transfer":
+		return "Fund transfer"
+	case "incoming_transfer":
+		return "Incoming transfer"
+	case "reversal":
+		return "Reversal"
+	case "cards":
+		return "Cards only"
+	default:
+		return kind
+	}
+}
+
+var ledgerKinds = []string{"cards", "credit_card", "debit_card", "paynow", "funds_transfer", "incoming_transfer", "reversal"}
+
+func suffix(s string) string {
+	if s == "" {
+		return "—"
+	}
+	return "•••• " + s
+}
+
+func TransactionListURL(f transactions.Filter, page int) string {
+	v := url.Values{}
+	for key, value := range map[string]string{
+		"month": f.Month, "currency": f.Currency, "bank": f.Bank, "type": f.Type, "direction": f.Direction,
+		"category": f.Category, "day": f.Day, "merchant": f.Merchant, "q": f.Q,
+	} {
+		if value != "" {
+			v.Set(key, value)
+		}
+	}
+	if page > 0 {
+		v.Set("page", strconv.Itoa(page))
+	}
+	if len(v) == 0 {
+		return "/transactions"
+	}
+	return "/transactions?" + v.Encode()
+}
+
+func ledgerDetailLink(id string, p transactions.Page) string {
+	path := "/transactions/" + url.PathEscape(id)
+	page := p.Page
+	if page == 1 {
+		page = 0
+	}
+	back := TransactionListURL(p.Filter, page)
+	if back == "/transactions" {
+		return path
+	}
+	return path + "?" + url.Values{"return_to": {back}}.Encode()
+}
+
+func ledgerWithoutFilter(f transactions.Filter, key string) string {
+	switch key {
+	case "day":
+		f.Day = ""
+	case "merchant":
+		f.Merchant = ""
+	}
+	return TransactionListURL(f, 0)
+}
+
+func ledgerContext(f transactions.Filter) string {
+	label := "All dates"
+	if month, err := time.Parse("2006-01", f.Month); err == nil {
+		label = month.Format("January 2006")
+	}
+	if f.Bank != "" {
+		label += " · " + f.Bank
+	}
+	if f.Currency != "" {
+		label += " · " + f.Currency
+	} else {
+		label += " · All currencies"
+	}
+	return label
+}
+
+func ledgerClearURL(f transactions.Filter) string {
+	return TransactionListURL(transactions.Filter{Month: f.Month, Currency: f.Currency}, 0)
+}
+func ledgerCanClear(f transactions.Filter) bool {
+	f.Month, f.Currency = "", ""
+	return f != (transactions.Filter{})
+}
+func ledgerHasCategory(choices []transactions.CategoryOption, value string) bool {
+	return slices.ContainsFunc(choices, func(c transactions.CategoryOption) bool { return c.Value == value })
+}
+
+func ledgerCount(n int) string {
+	if n == 1 {
+		return "1 transaction"
+	}
+	return fmt.Sprintf("%d transactions", n)
+}
+
+func ledgerDay(t time.Time) string { return t.In(ledgerSingapore).Format("2006-01-02") }
+
+func ledgerDayGroups(items []transactions.ListItem) [][]transactions.ListItem {
+	var groups [][]transactions.ListItem
+	for start := 0; start < len(items); {
+		end := start + 1
+		day := ledgerDay(items[start].OccurredAt)
+		for end < len(items) && ledgerDay(items[end].OccurredAt) == day {
+			end++
+		}
+		groups = append(groups, items[start:end])
+		start = end
+	}
+	return groups
+}
+
+func ledgerPages(total int) int {
+	if total <= 0 {
+		return 1
+	}
+	return (total-1)/transactions.PageSize + 1
+}
+
+// Keep the pager compact even when the ledger has a large number of pages.
+func ledgerPageNumbers(page, last int) []int {
+	if last <= 5 {
+		pages := make([]int, 0, last)
+		for n := 1; n <= last; n++ {
+			pages = append(pages, n)
+		}
+		return pages
+	}
+	if page <= 3 {
+		return []int{1, 2, 3, 4, 0, last}
+	}
+	if page >= last-2 {
+		return []int{1, 0, last - 3, last - 2, last - 1, last}
+	}
+	return []int{1, 0, page - 1, page, page + 1, 0, last}
+}
 
 templ TransactionsPage(nonce string, p transactions.Page) {
-	@Shell("Transactions", nonce, TransactionsPageBody(nonce, p))
+	@LedgerShell("Transactions", nonce, TransactionsPageBody(nonce, p), p.Filter.Month, p.Filter.Bank, p.Filter.Currency)
 }
 
 templ TransactionsPageBody(nonce string, p transactions.Page) {
-<main>
-  @TransactionsResults(nonce, p)
-</main>
+	<main class="g-stack">@TransactionsResults(nonce, p)</main>
 }
 
 templ TransactionsErrorPage(nonce string, p transactions.Page, retryURL string) {
-	@Shell("Transactions", nonce, TransactionsErrorPageBody(nonce, p, retryURL))
+	@LedgerShell("Transactions", nonce, TransactionsErrorPageBody(nonce, p, retryURL), p.Filter.Month, p.Filter.Bank, p.Filter.Currency)
 }
 
 templ TransactionsErrorPageBody(nonce string, p transactions.Page, retryURL string) {
-<main>@TransactionsErrorResults(nonce, p, retryURL)</main>
+	<main class="g-stack">@TransactionsErrorResults(nonce, p, retryURL)</main>
 }
 
 templ TransactionsErrorResults(nonce string, p transactions.Page, retryURL string) {
-<section id="transaction-results" class="space-y-6" hx-history-elt hx-nonce={ nonce }>
-  <div class="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">@PageHeader("Transactions", "Review and categorise your recent activity.")</div>
-  @TransactionFilters(nonce, p)
-  @OperationalError(nonce, "We couldn’t load your transactions.", retryURL, "#transaction-results")
-</section>
+	<section id="transaction-results" class="g-stack tx-ledger" hx-history-elt hx-nonce={ nonce }>
+		@TransactionFilters(nonce, p)
+		@LedgerError(nonce, "We couldn’t load your transactions.", "Try again.", retryURL, "#transaction-results")
+	</section>
 }
 
 templ TransactionFilters(nonce string, p transactions.Page) {
-  <form method="get" action="/transactions" class="rounded-box border border-base-300 bg-base-100 p-4 shadow-sm" hx-get="/transactions" hx-nonce={ nonce } hx-target="#transaction-results" hx-push-url="true" hx-swap="outerHTML">
-    <div class="grid gap-4 sm:grid-cols-3"><div class="form-control"><label class="label" for="filter-bank"><span class="label-text font-medium">Bank</span></label><input id="filter-bank" name="bank" value={ p.Filter.Bank } placeholder="Any bank" class="input input-bordered w-full"/></div><div class="form-control"><label class="label" for="filter-type"><span class="label-text font-medium">Type</span></label><input id="filter-type" name="type" value={ p.Filter.Type } placeholder="Any type" class="input input-bordered w-full"/></div><div class="form-control"><label class="label" for="filter-category"><span class="label-text font-medium">Category</span></label><input id="filter-category" name="category" value={ p.Filter.Category } placeholder="Any category" class="input input-bordered w-full"/></div></div>
-    <div class="mt-4 flex justify-end"><button class="btn btn-primary" type="submit">Apply filters</button></div>
-  </form>
+	<div class="tx-list-heading">
+		<h1>Transactions</h1>
+		<p class="tx-context">{ ledgerContext(p.Filter) }</p>
+	</div>
+	<form method="get" action="/transactions" class="tx-filters" hx-get="/transactions" hx-nonce={ nonce } hx-target="#transaction-results" hx-push-url="true" hx-swap="outerHTML">
+		<div class="tx-filter-row">
+			<label class="tx-search tx-field" for="filter-search">
+				@Icon("search")
+				<input id="filter-search" name="q" type="search" value={ p.Filter.Q } placeholder="Search transactions" aria-label="Search transactions"/>
+			</label>
+			<select id="filter-bank" name="bank" class="tx-field" aria-label="Bank">
+				<option value="">All banks</option>
+				if p.Filter.Bank != "" && !slices.Contains(p.Banks, p.Filter.Bank) {
+					<option value={ p.Filter.Bank } selected>{ p.Filter.Bank }</option>
+				}
+				for _, bank := range p.Banks {
+					if bank != "" {
+						<option value={ bank } selected?={ p.Filter.Bank == bank }>{ bank }</option>
+					}
+				}
+			</select>
+			<select id="filter-type" name="type" class="tx-field" aria-label="Method">
+				<option value="">All methods</option>
+				if p.Filter.Type != "" && !slices.Contains(ledgerKinds, p.Filter.Type) {
+					<option value={ p.Filter.Type } selected>{ p.Filter.Type }</option>
+				}
+				for _, kind := range ledgerKinds {
+					<option value={ kind } selected?={ p.Filter.Type == kind }>{ transactionKind(kind) }</option>
+				}
+			</select>
+			<select id="filter-category" name="category" class="tx-field" aria-label="Category">
+				<option value="">All categories</option>
+				<option value="uncategorized" selected?={ p.Filter.Category == "uncategorized" }>Uncategorised</option>
+				if p.Filter.Category != "" && p.Filter.Category != "uncategorized" && !ledgerHasCategory(p.Categories, p.Filter.Category) {
+					<option value={ p.Filter.Category } selected>{ p.Filter.Category }</option>
+				}
+				for _, category := range p.Categories {
+					if category.Value != "uncategorized" {
+						<option value={ category.Value } selected?={ p.Filter.Category == category.Value }>{ category.Label }</option>
+					}
+				}
+			</select>
+			<button class="tx-button tx-button-primary" type="submit">Apply filters</button>
+		</div>
+		<details class="tx-extra-filters" open?={ p.Filter.Direction != "" }>
+			<summary>More filters</summary>
+			<div class="tx-extra-row">
+				<label>Month<input class="tx-field" name="month" type="month" value={ p.Filter.Month }/></label>
+				<label>Currency<input class="tx-field" name="currency" value={ p.Filter.Currency } placeholder="Any currency" maxlength="3" pattern="[A-Za-z]{3}" title="Three-letter currency code"/></label>
+				<label>
+					Direction
+					<select class="tx-field" name="direction">
+						<option value="">All directions</option>
+						<option value="debit" selected?={ p.Filter.Direction == "debit" }>Debits</option>
+						<option value="credit" selected?={ p.Filter.Direction == "credit" }>Credits</option>
+						if p.Filter.Direction != "" && p.Filter.Direction != "debit" && p.Filter.Direction != "credit" {
+							<option value={ p.Filter.Direction } selected>{ p.Filter.Direction }</option>
+						}
+					</select>
+				</label>
+			</div>
+		</details>
+		if p.Filter.Day != "" || p.Filter.Merchant != "" {
+			<div class="g-flex g-wrap tx-drill-filters">
+				if p.Filter.Day != "" {
+					<input type="hidden" name="day" value={ p.Filter.Day }/>
+					@LedgerFilterPill(nonce, ledgerWithoutFilter(p.Filter, "day"), "Day "+p.Filter.Day, "Clear day filter")
+				}
+				if p.Filter.Merchant != "" {
+					<input type="hidden" name="merchant" value={ p.Filter.Merchant }/>
+					@LedgerFilterPill(nonce, ledgerWithoutFilter(p.Filter, "merchant"), p.Filter.Merchant, "Clear merchant filter")
+				}
+			</div>
+		}
+	</form>
+}
+
+templ LedgerFilterPill(nonce string, href, label, action string) {
+	<a class="g-pill tx-filter-pill" href={ templ.URL(href) } hx-get={ href } hx-nonce={ nonce } hx-target="#transaction-results" hx-push-url="true" hx-swap="outerHTML" aria-label={ action + ": " + label }>
+		<span>{ label }</span>@Icon("close")
+	</a>
 }
 
 templ TransactionsResults(nonce string, p transactions.Page) {
-<section id="transaction-results" class="space-y-6" hx-history-elt hx-nonce={ nonce }>
-  <div class="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">@PageHeader("Transactions", "Review and categorise your recent activity.")<p class="text-sm font-medium text-base-content/60">{ fmt.Sprintf("%d total", p.Total) }</p></div>
-  @TransactionFilters(nonce, p)
-  if len(p.Items) == 0 {
-    if p.Filter.Bank != "" || p.Filter.Type != "" || p.Filter.Category != "" {
-      <section class="rounded-box border border-dashed border-base-300 bg-base-100 px-6 py-12 text-center"><h2 class="text-lg font-semibold">No matching transactions</h2><p class="mx-auto mt-2 max-w-prose text-base-content/70">Try adjusting your filters to see more transactions.</p></section>
-    } else {
-      <section class="rounded-box border border-dashed border-base-300 bg-base-100 px-6 py-12 text-center"><h2 class="text-lg font-semibold">No transactions yet</h2><p class="mx-auto mt-2 max-w-prose text-base-content/70">New transactions will appear here after they are received from the bank tracker.</p></section>
-    }
-  } else {
-    <div class="rounded-box border border-base-300 bg-base-100 shadow-sm"><div class="overflow-x-auto"><table class="table"><thead><tr class="bg-base-200/60"><th scope="col">Date (SGT)</th><th scope="col" class="text-right">Amount</th><th scope="col">Merchant / Payee</th><th scope="col">Category</th><th scope="col">Bank</th><th scope="col">Type</th><th scope="col">Account</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead><tbody>
-    for _, item := range p.Items {
-      <tr class="hover"><td class="whitespace-nowrap text-sm">{ singaporeTime(item.OccurredAt) }</td><td class="whitespace-nowrap text-right font-semibold tabular-nums">{ signedAmount(item.AmountMinor,item.Currency,item.Direction) }</td><td class="font-medium">{ item.MerchantPayee }</td><td>{ item.Category }
-if item.CategorySource == "jev" {
-<span role="img" aria-label="AI categorized by Jev" title="Categorized by Jev">✨</span>
+	<section id="transaction-results" class="g-stack tx-ledger" hx-history-elt hx-nonce={ nonce }>
+		@TransactionFilters(nonce, p)
+		<section class="g-panel tx-list-panel" aria-labelledby="tx-results-heading">
+			<div class="g-split g-wrap">
+				<h2 id="tx-results-heading" aria-live="polite">{ ledgerCount(p.Total) }</h2>
+				if ledgerCanClear(p.Filter) {
+					<a class="g-link" href={ templ.URL(ledgerClearURL(p.Filter)) } hx-get={ ledgerClearURL(p.Filter) } hx-nonce={ nonce } hx-target="#transaction-results" hx-push-url="true" hx-swap="outerHTML">Clear filters</a>
+				}
+			</div>
+			if len(p.Items) == 0 {
+				<div class="tx-empty">
+					if p.Filter != (transactions.Filter{}) {
+						<h3>No matching transactions</h3>
+						<p>Try adjusting your filters to see more transactions.</p>
+					} else {
+						<h3>No transactions yet</h3>
+						<p>New transactions will appear here after they are received from the bank tracker.</p>
+					}
+				</div>
+			} else {
+				for _, items := range ledgerDayGroups(p.Items) {
+					@LedgerDayGroup(p, items)
+				}
+			}
+		</section>
+		if p.Total > 0 {
+			@LedgerPagination(nonce, p, ledgerPages(p.Total))
+		}
+	</section>
 }
-</td><td>{ item.Bank }</td><td>{ transactionKind(item.Kind) }</td><td class="whitespace-nowrap">{ suffix(item.MaskedSuffix) }</td><td><a class="btn btn-sm btn-outline" href={ templ.URL("/transactions/"+item.ID) }>View</a></td></tr>
-    }
-    </tbody></table></div></div>
-  }
-  if p.Total > 0 {
-    <nav class="flex justify-center sm:justify-end" aria-label="Pagination"><div class="join">
-    if p.Page > 1 {
-      <a class="join-item btn btn-outline" href={ templ.URL(pageURL(p.Filter,p.Page-1)) } hx-get={ pageURL(p.Filter,p.Page-1) } hx-nonce={ nonce } hx-target="#transaction-results" hx-push-url="true" hx-swap="outerHTML">Previous</a>
-    }
-    for n := 1; n <= (p.Total+transactions.PageSize-1)/transactions.PageSize; n++ {
-      if n == p.Page {
-        <a class="join-item btn btn-primary" aria-current="page" href={ templ.URL(pageURL(p.Filter,n)) } hx-get={ pageURL(p.Filter,n) } hx-nonce={ nonce } hx-target="#transaction-results" hx-push-url="true" hx-swap="outerHTML">{ strconv.Itoa(n) }</a>
-      } else {
-        <a class="join-item btn btn-outline" href={ templ.URL(pageURL(p.Filter,n)) } hx-get={ pageURL(p.Filter,n) } hx-nonce={ nonce } hx-target="#transaction-results" hx-push-url="true" hx-swap="outerHTML">{ strconv.Itoa(n) }</a>
-      }
-    }
-    if p.Page < (p.Total+transactions.PageSize-1)/transactions.PageSize {
-      <a class="join-item btn btn-outline" href={ templ.URL(pageURL(p.Filter,p.Page+1)) } hx-get={ pageURL(p.Filter,p.Page+1) } hx-nonce={ nonce } hx-target="#transaction-results" hx-push-url="true" hx-swap="outerHTML">Next</a>
-    }
-    </div></nav>
-  }
-</section>
+
+templ LedgerDayGroup(p transactions.Page, items []transactions.ListItem) {
+	<section>
+		<h3 class="tx-group"><time datetime={ ledgerDay(items[0].OccurredAt) }>{ items[0].OccurredAt.In(ledgerSingapore).Format("Mon, 2 Jan · 2006") }</time></h3>
+		<ul class="tx-rows" role="list">
+			for _, item := range items {
+				@LedgerRow(p, item)
+			}
+		</ul>
+	</section>
+}
+
+templ LedgerRow(p transactions.Page, item transactions.ListItem) {
+	<li>
+		<a class="tx-row" href={ templ.URL(ledgerDetailLink(item.ID, p)) }>
+			@TxIcon(item.Kind, item.Category)
+			<span class="tx-identity">
+				<strong class="g-clip" title={ item.MerchantPayee }>{ item.MerchantPayee }</strong>
+				<small class="tx-row-stamp">
+					<time datetime={ item.OccurredAt.Format(time.RFC3339) } title={ singaporeTime(item.OccurredAt) + " SGT" }>{ item.OccurredAt.In(ledgerSingapore).Format("15:04") }</time>
+					<span class="g-clip" title={ item.Category }>· { item.Category }</span>
+					if item.CategorySource == "jev" {
+						<span role="img" aria-label="AI categorized by Jev" title="Categorized by Jev">✨</span>
+					}
+				</small>
+			</span>
+			<span class="tx-row-meta">
+				<strong>{ item.Bank }</strong>
+				<small>
+					{ transactionKind(item.Kind) }
+					if item.MaskedSuffix != "" {
+						<span>· { suffix(item.MaskedSuffix) }</span>
+					}
+				</small>
+			</span>
+			<strong class={ "g-amt tx-row-amount", templ.KV("tx-credit", item.Direction == "credit") }>{ signedAmount(item.AmountMinor, item.Currency, item.Direction) }</strong>
+			<span class="tx-row-chevron"><span class="sr-only">View transaction</span>@Icon("next")</span>
+		</a>
+	</li>
+}
+
+templ LedgerPagination(nonce string, p transactions.Page, last int) {
+	<nav class="tx-pagination" aria-label="Pagination">
+		<div class="join">
+			if p.Page > 1 {
+				@LedgerPageLink(nonce, p, p.Page-1, "Previous", "tx-page-step")
+			}
+			for _, n := range ledgerPageNumbers(p.Page, last) {
+				if n == 0 {
+					<span class="tx-page-number tx-page-gap" aria-hidden="true">…</span>
+				} else {
+					@LedgerPageLink(nonce, p, n, strconv.Itoa(n), "tx-page-number")
+				}
+			}
+			<span class="tx-page-mobile">Page { strconv.Itoa(p.Page) } of { strconv.Itoa(last) }</span>
+			if p.Page < last {
+				@LedgerPageLink(nonce, p, p.Page+1, "Next", "tx-page-step")
+			}
+		</div>
+	</nav>
+}
+
+templ LedgerPageLink(nonce string, p transactions.Page, n int, label, displayClass string) {
+	{{ href := TransactionListURL(p.Filter, n)
+current := n == p.Page && displayClass == "tx-page-number" }}
+	<a
+		class={ "join-item btn", displayClass, templ.KV("btn-primary", current), templ.KV("btn-outline", !current) }
+		href={ templ.URL(href) }
+		hx-get={ href }
+		hx-nonce={ nonce }
+		hx-target="#transaction-results"
+		hx-push-url="true"
+		hx-swap="outerHTML"
+		if current {
+			aria-current="page"
+		}
+	>{ label }</a>
+}
+
+templ LedgerError(nonce, heading, message, retry, target string) {
+	<section class="g-panel tx-error" role="alert" aria-live="assertive">
+		<h2>{ heading }</h2>
+		<p>{ message }</p>
+		if retry != "" {
+			<a class="tx-button" href={ templ.URL(retry) } hx-get={ retry } hx-nonce={ nonce } hx-target={ target } hx-swap="outerHTML">Retry</a>
+		}
+	</section>
 }

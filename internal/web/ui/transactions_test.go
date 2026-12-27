@@ -30,7 +30,7 @@ func TestTransactionsResultsEmptyState(t *testing.T) {
 			t.Errorf("empty state contains unwanted %q in %s", unwanted, got)
 		}
 	}
-	if !strings.Contains(got, `name="bank" value="DBS"`) || !strings.Contains(got, `name="type" value="card"`) {
+	if !strings.Contains(got, `value="DBS" selected`) || !strings.Contains(got, `value="card" selected`) {
 		t.Errorf("empty state did not preserve filters: %s", got)
 	}
 }
@@ -40,13 +40,16 @@ func TestTransactionDisplayHelpers(t *testing.T) {
 	if got != "03 January 2026 00:00" {
 		t.Fatalf("Singapore time = %q", got)
 	}
-	if signedAmount(1234, "SGD", "debit") != "-SGD 12.34" || signedAmount(1234, "SGD", "credit") != "+SGD 12.34" {
+	if signedAmount(1234, "SGD", "debit") != "−$12.34" || signedAmount(1234, "SGD", "credit") != "+$12.34" {
 		t.Fatal("signed amount formatting")
+	}
+	if got := signedAmount(9223372036854775807, "EUR", "debit"); got != "−EUR 92,233,720,368,547,758.07" {
+		t.Fatalf("big integer amount lost precision: %q", got)
 	}
 	if suffix("1234") != "•••• 1234" {
 		t.Fatal("suffix masking")
 	}
-	if pageURL(transactions.Filter{Bank: "DBS", Type: "card purchase"}, 2) != "/transactions?bank=DBS&page=2&type=card+purchase" {
+	if TransactionListURL(transactions.Filter{Bank: "DBS", Type: "card purchase"}, 2) != "/transactions?bank=DBS&page=2&type=card+purchase" {
 		t.Fatal("page URL encoding")
 	}
 }

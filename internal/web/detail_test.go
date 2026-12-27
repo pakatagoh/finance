@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"regexp"
 	"strings"
 	"testing"
@@ -42,8 +43,10 @@ func TestBackURLRejectsExternal(t *testing.T) {
 	if got := backURL("/transactions?page=2"); got != "/transactions?page=2" {
 		t.Fatal(got)
 	}
-	if got := backURL(`/\\evil.example`); got != "/transactions" {
-		t.Fatalf("backURL accepted browser-normalized external path: %q", got)
+	for _, raw := range []string{`/\\evil.example`, "/%5Cevil.example", "/%2Fevil.example"} {
+		if got := backURL(raw); got != "/transactions" {
+			t.Fatalf("backURL accepted ambiguous local path: %q", got)
+		}
 	}
 }
 
@@ -51,6 +54,7 @@ type detailFake struct {
 	tx        storage.Transaction
 	cats      []storage.Category
 	updated   bool
+	bulk      bool
 	category  *string
 	notes     *string
 	updateErr error
@@ -64,8 +68,9 @@ func (f *detailFake) GetTransaction(context.Context, string) (storage.Transactio
 func (f *detailFake) ActiveCategories(context.Context) ([]storage.Category, error) {
 	return f.cats, f.catsErr
 }
-func (f *detailFake) UpdateEnrichment(_ context.Context, _ string, c, n *string, _ bool) (storage.Transaction, error) {
+func (f *detailFake) UpdateEnrichment(_ context.Context, _ string, c, n *string, bulk bool) (storage.Transaction, error) {
 	f.updated = true
+	f.bulk = bulk
 	f.category = c
 	f.notes = n
 	f.tx.CategoryID = c
@@ -93,7 +98,7 @@ func TestDetailLoadFailureRendersFullPageOrHTMXFragment(t *testing.T) {
 			if rec.Code != http.StatusInternalServerError || doc.Find("main#transaction-detail").Length() != 1 || !strings.Contains(doc.Find("[role=alert]").Text(), "We couldn’t load this transaction") {
 				t.Fatalf("detail load failure: status=%d body=%s", rec.Code, rec.Body.String())
 			}
-			if doc.Find(`a[href="/transactions/abc?return_to=%2Ftransactions%3Fbank%3DDBS"]`).Length() != 1 || doc.Find(`a[href="/transactions?bank=DBS"]`).Length() != 1 {
+			if doc.Find(`a[href="/transactions/abc?return_to=%2Ftransactions%3Fbank%3DDBS"]`).Length() != 1 || doc.Find(`main a[href="/transactions?bank=DBS"]`).Length() != 1 {
 				t.Fatalf("retry/return actions missing: %s", rec.Body.String())
 			}
 			if tc.hx && strings.Contains(rec.Body.String(), "<html") {
@@ -148,7 +153,7 @@ func TestDetailMissingRendersDistinctFullPageOrHTMXFragment(t *testing.T) {
 			if rec.Code != http.StatusNotFound || doc.Find("main#transaction-detail").Length() != 1 || !strings.Contains(doc.Find("[role=alert]").Text(), "Transaction not found") || strings.Contains(rec.Body.String(), "couldn’t load this transaction") {
 				t.Fatalf("missing response: status=%d body=%s", rec.Code, rec.Body.String())
 			}
-			if doc.Find(`a[href="/transactions?bank=DBS"]`).Length() != 1 {
+			if doc.Find(`main a[href="/transactions?bank=DBS"]`).Length() != 1 {
 				t.Fatalf("missing response lost return navigation: %s", rec.Body.String())
 			}
 			if tc.hx && strings.Contains(rec.Body.String(), "<html") {
@@ -275,8 +280,11 @@ func TestDetailPageCarriesCSPNonceIntoScriptsAndHTMXForm(t *testing.T) {
 	ContentSecurityPolicy(TransactionDetailHandler(transactions.NewDetailUseCase(f))).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/transactions/abc", nil))
 	nonce := responseNonce(t, rec)
 	doc := parseHTML(t, rec.Body.String())
-	if doc.Find(`script[nonce="`+nonce+`"]`).Length() != 3 || doc.Find(`form[hx-nonce="`+nonce+`"]`).Length() != 1 {
+	if doc.Find(`script[nonce="`+nonce+`"]`).Length() != 4 || doc.Find(`script[src="/static/js/theme.js"][nonce="`+nonce+`"]`).Length() != 1 || doc.Find(`form[hx-nonce="`+nonce+`"]`).Length() != 1 {
 		t.Fatalf("detail nonce propagation failed: nonce=%q body=%s", nonce, rec.Body.String())
+	}
+	if doc.Find(`.tx-bulk input#apply-to-matching + div label[for="apply-to-matching"]`).Length() != 1 {
+		t.Fatal("bulk category control needs a wrapping label beside the checkbox")
 	}
 }
 
@@ -360,7 +368,7 @@ func TestDetailSaveEscapesNotesAndPreservesBack(t *testing.T) {
 		t.Fatalf("save: code=%d updated=%v notes=%v", rec.Code, f.updated, f.notes)
 	}
 	doc := parseHTML(t, rec.Body.String())
-	if doc.Find(`a[href="/transactions?page=2"]`).Length() != 0 || doc.Find(`input[name=return_to][value="/transactions?page=2"]`).Length() != 1 || doc.Find("textarea[name=notes]").Text() != "<script>bad</script>" {
+	if doc.Find(`a[href="/transactions?page=2"]`).Length() != 1 || doc.Find(`input[name=return_to][value="/transactions?page=2"]`).Length() != 1 || doc.Find("textarea[name=notes]").Text() != "<script>bad</script>" {
 		t.Fatal("back state or escaping failed")
 	}
 	form := doc.Find("main#transaction-detail form")
@@ -376,8 +384,8 @@ func TestDetailDisplaysFormattedAmount(t *testing.T) {
 	for _, tc := range []struct {
 		name, direction, want string
 	}{
-		{name: "debit", direction: "debit", want: "-SGD 12.50"},
-		{name: "credit", direction: "credit", want: "+SGD 12.50"},
+		{name: "debit", direction: "debit", want: "−$12.50"},
+		{name: "credit", direction: "credit", want: "+$12.50"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := &detailFake{tx: storage.Transaction{ID: "abc", Bank: "Bank", Currency: "SGD", AmountMinor: 1250, Direction: tc.direction}}
@@ -403,12 +411,40 @@ func TestDetailDisplaysSingaporeFriendlyDateWithoutDirectionField(t *testing.T) 
 	rec := httptest.NewRecorder()
 	TransactionDetailHandler(transactions.NewDetailUseCase(f)).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/transactions/abc", nil))
 	doc := parseHTML(t, rec.Body.String())
-	if doc.Find("dd").FilterFunction(func(_ int, s *goquery.Selection) bool {
+	if doc.Find("dd time").FilterFunction(func(_ int, s *goquery.Selection) bool {
 		return strings.TrimSpace(s.Text()) == "21 September 2026 14:22"
 	}).Length() != 1 {
 		t.Fatalf("friendly SGT date missing from detail page: %s", rec.Body.String())
 	}
 	if doc.Find("dt").FilterFunction(func(_ int, s *goquery.Selection) bool { return strings.TrimSpace(s.Text()) == "Direction" }).Length() != 0 {
 		t.Fatal("direction should be represented by the signed amount, not a separate field")
+	}
+}
+
+func TestDetailNativeAndHTMXFormsKeepExactReturnURLAndBulkEditing(t *testing.T) {
+	back := "/transactions?bank=Bank+B&currency=EUR&day=28&merchant=Shop+%26+Co&month=2026-02&page=2&type=cards"
+	for _, method := range []string{http.MethodPost, http.MethodPatch} {
+		t.Run(method, func(t *testing.T) {
+			f := &detailFake{tx: storage.Transaction{ID: "abc"}, cats: []storage.Category{{ID: "cat", Name: "Food"}}}
+			form := url.Values{"return_to": {back}, "category_id": {"cat"}, "notes": {"keep this"}, "apply_to_matching": {"on"}}
+			req := httptest.NewRequest(method, "/transactions/abc", strings.NewReader(form.Encode()))
+			req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+			if method == http.MethodPatch {
+				req.Header.Set("HX-Request", "true")
+			}
+			w := httptest.NewRecorder()
+			TransactionDetailHandler(transactions.NewDetailUseCase(f)).ServeHTTP(w, req)
+			if !f.bulk || f.notes == nil || *f.notes != "keep this" || f.category == nil || *f.category != "cat" {
+				t.Fatalf("update lost values: %s", w.Body.String())
+			}
+			if method == http.MethodPatch {
+				doc := parseHTML(t, w.Body.String())
+				if w.Code != http.StatusOK || doc.Find(".tx-detail-heading a").AttrOr("href", "") != back || doc.Find("input[name=return_to]").AttrOr("value", "") != back || doc.Find("input[type=checkbox][name=apply_to_matching][value=on]").Length() != 1 {
+					t.Fatalf("wrong form fragment: %d %s", w.Code, w.Body.String())
+				}
+			} else if w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/transactions/abc?"+(url.Values{"return_to": {back}}).Encode() {
+				t.Fatalf("wrong PRG response: %d %s", w.Code, w.Header().Get("Location"))
+			}
+		})
 	}
 }

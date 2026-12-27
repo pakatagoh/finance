@@ -26,8 +26,10 @@ type TransactionEditor interface {
 	UpdateEnrichment(context.Context, string, *string, *string, bool) (Transaction, error)
 }
 
+const transactionColumns = `id, source_mailbox, gmail_message_id, occurred_at, timestamp_source, source_occurred_text, bank, source_type, kind, direction, currency, amount_minor, card_suffix, from_account_suffix, payee, merchant, category_id, COALESCE(category_source, ''), category_confidence::double precision, category_model, notes, created_at, updated_at`
+
 func (s TransactionStore) GetTransaction(ctx context.Context, id string) (Transaction, error) {
-	const q = `SELECT id, source_mailbox, gmail_message_id, occurred_at, timestamp_source, source_occurred_text, bank, source_type, kind, direction, currency, amount_minor, card_suffix, from_account_suffix, payee, merchant, category_id, COALESCE(category_source, ''), category_confidence::double precision, category_model, notes, created_at, updated_at FROM transactions WHERE id=$1`
+	const q = `SELECT ` + transactionColumns + ` FROM transactions WHERE id=$1`
 	out, err := scanTransaction(s.Pool.QueryRow(ctx, q, id))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Transaction{}, ErrTransactionNotFound
@@ -48,32 +50,47 @@ func (s TransactionStore) UpdateEnrichment(ctx context.Context, id string, categ
 		return Transaction{}, err
 	}
 	defer dbtx.Rollback(ctx)
-	const q = `UPDATE transactions AS t SET category_id=$2, category_source=CASE WHEN $2::uuid IS NULL THEN NULL ELSE 'user' END, category_confidence=NULL, category_model=NULL, category_categorized_at=CASE WHEN $2::uuid IS NULL THEN NULL ELSE now() END, notes=$3, updated_at=now()
-        WHERE t.id=$1 AND ($2::uuid IS NULL OR EXISTS (SELECT 1 FROM categories c WHERE c.id=$2::uuid AND c.archived_at IS NULL))
-        RETURNING id, source_mailbox, gmail_message_id, occurred_at, timestamp_source, source_occurred_text, bank, source_type, kind, direction, currency, amount_minor, card_suffix, from_account_suffix, payee, merchant, category_id, COALESCE(category_source, ''), category_confidence::double precision, category_model, notes, created_at, updated_at`
-	out, err := scanTransaction(dbtx.QueryRow(ctx, q, id, categoryID, notes))
-	if err == nil {
-		if err := s.persistUserMapping(ctx, dbtx, out, categoryID); err != nil {
-			return Transaction{}, err
-		}
-		if applyToMatching && categoryID != nil {
-			if err := s.applyCategoryToMatching(ctx, dbtx, out, *categoryID); err != nil {
-				return Transaction{}, err
-			}
-		}
-		if err := dbtx.Commit(ctx); err != nil {
-			return Transaction{}, err
-		}
-		return out, nil
-	}
+	// A note edit is not a category decision. Check under the row lock so the
+	// comparison and write cannot race a categorisation worker.
+	var changed bool
+	err = dbtx.QueryRow(ctx, `SELECT category_id IS DISTINCT FROM $2::uuid FROM transactions WHERE id=$1 FOR UPDATE`, id, categoryID).Scan(&changed)
 	if errors.Is(err, pgx.ErrNoRows) {
-		var exists bool
-		if e := dbtx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM transactions WHERE id=$1)`, id).Scan(&exists); e == nil && exists {
-			return Transaction{}, ErrInvalidCategory
-		}
 		return Transaction{}, ErrTransactionNotFound
 	}
-	return Transaction{}, err
+	if err != nil {
+		return Transaction{}, err
+	}
+	if !changed && !(applyToMatching && categoryID != nil) {
+		const notesOnly = `UPDATE transactions SET notes=$2, updated_at=now() WHERE id=$1 RETURNING ` + transactionColumns
+		out, err := scanTransaction(dbtx.QueryRow(ctx, notesOnly, id, notes))
+		if err != nil {
+			return Transaction{}, err
+		}
+		return out, dbtx.Commit(ctx)
+	}
+	const q = `UPDATE transactions SET category_id=$2,
+		category_source=CASE WHEN $2::uuid IS NULL THEN NULL ELSE 'user' END,
+		category_confidence=NULL, category_model=NULL,
+		category_categorized_at=CASE WHEN $2::uuid IS NULL THEN NULL ELSE now() END,
+		notes=$3, updated_at=now()
+		WHERE id=$1 AND ($2::uuid IS NULL OR EXISTS (SELECT 1 FROM categories c WHERE c.id=$2::uuid AND c.archived_at IS NULL))
+		RETURNING ` + transactionColumns
+	out, err := scanTransaction(dbtx.QueryRow(ctx, q, id, categoryID, notes))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Transaction{}, ErrInvalidCategory
+	}
+	if err != nil {
+		return Transaction{}, err
+	}
+	if err := s.persistUserMapping(ctx, dbtx, out, categoryID); err != nil {
+		return Transaction{}, err
+	}
+	if applyToMatching && categoryID != nil {
+		if err := s.applyCategoryToMatching(ctx, dbtx, out, *categoryID); err != nil {
+			return Transaction{}, err
+		}
+	}
+	return out, dbtx.Commit(ctx)
 }
 
 func (s TransactionStore) applyCategoryToMatching(ctx context.Context, dbtx pgx.Tx, tx Transaction, categoryID string) error {

@@ -1,0 +1,72 @@
+package ui
+
+import "strconv"
+
+func (d Dashboard) Title() string {
+	switch d.Path {
+	case "/flow":
+		return "Money flow"
+	case "/merchants":
+		return "Repeat merchants"
+	default:
+		return "Spending overview"
+	}
+}
+
+templ DashboardPage(nonce string, d Dashboard) {
+	@frame(d.Title(), nonce, d.Path, d.scope(), dashboardBody(d))
+}
+
+templ dashboardBody(d Dashboard) {
+	<main class="g-stack">
+		<div class="g-split g-wrap g-report-head">
+			<div>
+				<p class="g-label g-muted">1–{ strconv.Itoa(d.Days) } { d.Month.Format("Jan 2006") } / { d.Currency }</p>
+				<h1>{ d.Title() }</h1>
+			</div>
+			<div class="g-flex g-wrap g-filters">
+				if len(d.Currencies)>1 {
+					<nav class="g-switch" aria-label="Currency">
+						for _, c:=range d.Currencies {
+							<a class={ templ.KV("active", c == d.Currency) } href={ templ.URL(withParams(d.Path, d.scope(), "currency", c, "bank", "")) } aria-current={ strconv.FormatBool(c == d.Currency) }>{ c }</a>
+						}
+					</nav>
+				}
+				<nav class="g-switch g-banks" aria-label="Bank">
+					<a class={ templ.KV("active", d.Bank == "") } href={ templ.URL(d.BankURL("")) } aria-current={ strconv.FormatBool(d.Bank == "") }>All banks</a>
+					for _,bank:=range d.Banks {
+						<a class={ templ.KV("active", d.Bank == bank) } href={ templ.URL(d.BankURL(bank)) } aria-current={ strconv.FormatBool(d.Bank == bank) }>{ bank }</a>
+					}
+				</nav>
+			</div>
+		</div>
+		if len(d.Current)==0 {
+			<section class="g-panel g-stack">
+				<h2>No transactions in this selection</h2>
+				<p class="g-muted">Try a different month or bank.</p>
+				<a class="g-link" href={ templ.URL("/transactions") }>Browse all transactions @Icon("right")</a>
+			</section>
+		} else {
+			switch d.Path {
+				case "/flow":
+					@Flow(d)
+				case "/merchants":
+					@Merchants(d)
+				default:
+					@Overview(d)
+			}
+		}
+	</main>
+}
+
+templ DashboardError(nonce, path, message string) {
+	@frame("Report unavailable", nonce, path, nil, dashboardErrorBody(path, message))
+}
+
+templ dashboardErrorBody(path, message string) {
+	<main class="g-panel g-stack" role="alert">
+		<h1>{ message }</h1>
+		<a class="g-link" href={ templ.URL(path) }>Retry with the current month</a>
+		<a class="g-link" href="/transactions">View transactions</a>
+	</main>
+}

@@ -9,6 +9,21 @@ transactions.
 - Category and notes editing through the browser UI
 - Optional [read-only MCP server](docs/mcp.md) for agent queries (`finance mcp`)
 
+## Reviewing transactions
+
+- **Overview** (`/`) counts debit-direction credit and debit card charges. The
+  chart compares the same number of calendar days in the previous month, up
+  to its last day. Recent activity includes all methods and both directions.
+- **Flow** (`/flow`) shows all incoming and outgoing amounts, including
+  transfers and PayNow. Select a method to inspect its debits.
+- **Merchants** (`/merchants`) ranks repeat card merchants by frequency or value.
+- **Transactions** (`/transactions`) searches the ledger. Open a row to edit
+  its notes or category. Saving only a note leaves category mappings intact.
+
+Reports use Singapore dates and one currency at a time. The current month
+includes today. Use the month, bank and currency controls to adjust the scope;
+open a chart detail to see the matching transactions.
+
 ## Getting started
 
 Local development uses [mise](https://mise.jdx.dev/) for the pinned Go,

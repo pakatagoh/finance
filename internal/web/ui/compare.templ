@@ -1,0 +1,67 @@
+package ui
+
+import "strconv"
+
+templ ovLinePicker(d Dashboard, t ovTrend) {
+	<form id="ov-lines" class="g-panel ov-picker" popover="auto" role="dialog" aria-labelledby="ov-lines-title" aria-describedby="ov-lines-help" method="get" action="/#ov-trend" data-limit={ strconv.Itoa(ovMaxLines) }>
+		<input type="hidden" name="month" value={ d.Month.Format("2006-01") }/>
+		<input type="hidden" name="currency" value={ d.Currency }/>
+		if d.Bank != "" {
+			<input type="hidden" name="bank" value={ d.Bank }/>
+		}
+		if t.Daily {
+			<input type="hidden" name="plot" value="daily"/>
+		}
+		<div class="ov-picker-head">
+			<div class="g-split">
+				<h2 id="ov-lines-title">Compare outgoing</h2>
+				<button type="button" popovertarget="ov-lines" popovertargetaction="hide" aria-label="Close comparison">@Icon("close")</button>
+			</div>
+			<p class="g-muted" id="ov-lines-help">Choose up to { strconv.Itoa(ovMaxLines) } lines for this chart. Select a whole bank or individual cards and methods.</p>
+		</div>
+		<div class="ov-picker-list">
+			for _, group := range t.Groups {
+				<fieldset>
+					<legend class="sr-only">{ group.Whole.Bank }</legend>
+					@ovLineChoice(group.Whole, d.Currency)
+					for _, method := range group.Methods {
+						@ovLineChoice(method, d.Currency)
+					}
+				</fieldset>
+			}
+		</div>
+		<div class="ov-picker-actions g-split">
+			<a class="g-link" href={ templ.URL(d.URL("line", "") + "#ov-trend") }>All combined</a>
+			<button type="submit" class="g-apply">Apply <span aria-live="polite">{ strconv.Itoa(len(t.Lines)) }/{ strconv.Itoa(ovMaxLines) }</span></button>
+		</div>
+	</form>
+}
+
+templ ovLineChoice(line *ovSeries, currency string) {
+	<label class={ "ov-option", templ.KV("ov-whole", line.Kind == "") }>
+		<input type="checkbox" name="line" value={ line.ID() } checked?={ line.Selected } aria-label={ line.Name() }/>
+		<span>
+			{ line.Label() }
+			if line.Kind == "" {
+				<small>All methods</small>
+			}
+		</span>
+		<b class="g-amt">{ Money(line.Total, currency) }</b>
+	</label>
+}
+
+templ ovLineLegend(t ovTrend, currency string) {
+	<div class="g-split ov-readout" hidden>
+		<span aria-live="polite">Tap the chart to inspect a date</span>
+		<button type="button" hidden>Show totals</button>
+	</div>
+	<ul class="ov-lines-key" aria-label="Selected lines">
+		for i, line := range t.Lines {
+			<li class={ "ov-series-" + strconv.Itoa(i) }>
+				<svg width="24" height="8" aria-hidden="true"><path class="ov-series" d="M1 4H23"></path></svg>
+				<span>{ line.Name() }</span>
+				<b>{ Money(line.Total, currency) }</b>
+			</li>
+		}
+	</ul>
+}

@@ -52,9 +52,9 @@ func TestGridDrillDowns(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer pool.Close()
-	_, err = pool.Exec(ctx, `INSERT INTO transactions(source_mailbox,gmail_message_id,occurred_at,timestamp_source,source_occurred_text,bank,source_type,kind,direction,currency,amount_minor,merchant)
+	_, err = pool.Exec(ctx, `INSERT INTO transactions(source_mailbox,gmail_message_id,occurred_at,timestamp_source,source_occurred_text,bank,source_type,kind,direction,currency,amount_minor,merchant,card_suffix)
  SELECT 'test', n::text,'2024-01-31 16:00:00+00'::timestamptz + n * interval '1 hour','transaction','test','Sample','mail',
- CASE WHEN n=2 THEN 'funds_transfer' ELSE 'credit_card' END,'debit',CASE WHEN n=3 THEN 'USD' ELSE 'SGD' END,123,'Cafe & Tea' FROM generate_series(-1,3) n`)
+ CASE WHEN n=2 THEN 'funds_transfer' ELSE 'credit_card' END,'debit',CASE WHEN n=3 THEN 'USD' ELSE 'SGD' END,123,'Cafe & Tea',CASE WHEN n=0 THEN 'masked-0012' WHEN n=1 THEN '3456' END FROM generate_series(-1,3) n`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -84,6 +84,17 @@ func TestGridDrillDowns(t *testing.T) {
 		}
 		return get(link)
 	}
+	t.Run("compare separate cards within one bank", func(t *testing.T) {
+		cards := home.Find(`#ov-lines input[aria-label*="Credit card"]`)
+		if cards.Length() != 2 || !strings.Contains(cards.First().AttrOr("aria-label", ""), "••0012") {
+			t.Fatal("missing masked cards")
+		}
+		line := cards.First().AttrOr("value", "")
+		comparison := get("/?month=2024-02&line=" + url.QueryEscape(line))
+		if comparison.Find("#ov-trend .ov-big").Text() != "$1.23" || comparison.Find(".ov-plot .ov-series").Length() != 1 || comparison.Find(".ov-entry").Length() != 3 {
+			t.Fatal("card line selection changed scope or combined two cards")
+		}
+	})
 	day := follow(home, "#ov-day-1")
 	if day.Find("a.tx-row").Length() != 3 || day.Find(`input[name="date"]`).AttrOr("value", "") != "2024-02-01" {
 		t.Fatal("calendar did not open the exact Singapore date")

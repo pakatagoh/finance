@@ -14,7 +14,11 @@ transactions.
 - **Overview** (`/`) totals all outgoing payments, including cards, PayNow and
   transfers. It compares the same number of days in the previous month, up to
   its last day.
-  Selecting a calendar day opens that date's entire transaction history.
+  Use **Compare** to plot up to four bank totals or individual payment methods
+  for the selected month. Cards are grouped by bank, card type and the reported
+  last four digits. Missing endings share a separate group for that bank and type.
+  **All combined** restores the previous-month comparison. These choices only
+  affect the chart. Selecting a calendar day opens that date's entire history.
 - **Flow** (`/flow`) shows all incoming and outgoing amounts, including
   transfers and PayNow. Select a method to inspect its debits.
 - **Merchants** (`/merchants`) ranks repeat card merchants by frequency or value.

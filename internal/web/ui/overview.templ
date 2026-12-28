@@ -13,6 +13,9 @@ templ Overview(d Dashboard) {
 		@overviewTrend(d, m)
 		@overviewCategories(d, m)
 	</div>
+	if len(m.Trend.Groups) > 0 {
+		@ovLinePicker(d, m.Trend)
+	}
 	@overviewRecent(d, m.Recent)
 	<div class="g-grid ov-calendar-layout">
 		@overviewCalendar(d, m)
@@ -25,17 +28,42 @@ templ Overview(d Dashboard) {
 templ overviewTrend(d Dashboard, m ovOverview) {
 	{{ t := m.Trend }}
 	<section id="ov-trend" class="g-panel g-blue ov-trend" aria-labelledby="ov-trend-heading">
-		<div class="g-split g-wrap">
-			<h2 id="ov-trend-heading" class="g-label">Total outgoing</h2>
+		<div class="g-split">
+			<h2 id="ov-trend-heading" class="g-label">
+				if len(t.Lines) > 0 {
+					Selected outgoing
+				} else {
+					Total outgoing
+				}
+			</h2>
 			<nav class="g-switch ov-plot-switch" aria-label="Outgoing view">
 				<a class={ templ.KV("active", !t.Daily) } if !t.Daily { aria-current="true" } href={ templ.URL(d.URL("plot", "") + "#ov-trend") }>Total</a>
 				<a class={ templ.KV("active", t.Daily) } if t.Daily { aria-current="true" } href={ templ.URL(d.URL("plot", "daily") + "#ov-trend") }>Daily</a>
 			</nav>
 		</div>
 		<div>
-			<p class="ov-big">{ Money(m.Total, d.Currency) }</p>
+			<div class="g-split g-wrap ov-amount">
+				if len(t.Lines) > 0 {
+					<p class="ov-big">{ Money(t.SelectedTotal, d.Currency) }</p>
+				} else {
+					<p class="ov-big">{ Money(m.Total, d.Currency) }</p>
+				}
+				if len(t.Groups) > 0 {
+					<button class="ov-compare" type="button" popovertarget="ov-lines">
+						@Icon("compare")
+						if len(t.Lines) > 0 {
+							Edit lines
+						} else {
+							Compare
+						}
+					</button>
+				}
+			</div>
 			<div class="g-flex g-wrap ov-delta-line">
-				if t.TotalPrior > 0 {
+				if len(t.Lines) > 0 {
+					<small>of { Money(m.Total, d.Currency) } total</small>
+					<a class="ov-reset" href={ templ.URL(d.URL("line", "") + "#ov-trend") }>All combined</a>
+				} else if t.TotalPrior > 0 {
 					<strong class="ov-delta">{ ovDelta(m.Total, t.TotalPrior) }</strong>
 					<small>vs { ovPeriod(t.PriorThrough, t.PriorMonth) }</small>
 				} else if m.Elapsed > 0 {
@@ -48,19 +76,27 @@ templ overviewTrend(d Dashboard, m ovOverview) {
 		if len(t.Points) > 0 {
 			@overviewPlot(d, t)
 		}
-		<div class="ov-trend-meta">
-			<div class="ov-legend">
-				<span><i class="ov-legend-now" aria-hidden="true"></i>{ d.Month.Format("Jan") } · { Money(m.Total, d.Currency) }</span>
-				if t.TotalPrior > 0 {
-					<span><i class={ "ov-legend-before", templ.KV("ov-legend-dashed", !t.Daily) } aria-hidden="true"></i>{ t.PriorMonth.Format("Jan") } · { Money(t.TotalPrior, d.Currency) }</span>
-				}
-			</div>
+		<div class={ "ov-trend-meta", templ.KV("ov-comparing", len(t.Lines) > 0) }>
+			if len(t.Lines) > 0 {
+				@ovLineLegend(t, d.Currency)
+			} else {
+				<div class="ov-legend">
+					<span><i class="ov-legend-now" aria-hidden="true"></i>{ d.Month.Format("Jan") } · { Money(m.Total, d.Currency) }</span>
+					if t.TotalPrior > 0 {
+						<span><i class={ "ov-legend-before", templ.KV("ov-legend-dashed", !t.Daily) } aria-hidden="true"></i>{ t.PriorMonth.Format("Jan") } · { Money(t.TotalPrior, d.Currency) }</span>
+					}
+				</div>
+			}
 			if len(t.Points) > 0 {
 				@overviewChartData(d, t)
 			}
 		</div>
 		<a class="ov-flow" href={ templ.URL(ovFlow(d)) }>
-			<span>Includes PayNow and transfers</span>
+			if len(t.Lines) > 0 {
+				<span>Selection applies to this chart only</span>
+			} else {
+				<span>Includes PayNow and transfers</span>
+			}
 			<strong>View flow @Icon("right")</strong>
 		</a>
 	</section>
@@ -90,7 +126,14 @@ templ overviewPlot(d Dashboard, t ovTrend) {
 					</linearGradient>
 				</defs>
 				<path class="ov-grids" d="M0 15H510 M0 70H510 M0 125H510 M0 180H510" vector-effect="non-scaling-stroke"></path>
-				if t.Daily {
+				if len(t.Lines) > 0 {
+					for i, line := range t.Lines {
+						<g class={ "ov-series-" + strconv.Itoa(i) }>
+							<path class="ov-series" d={ t.SeriesPath(line) } vector-effect="non-scaling-stroke"></path>
+							<circle class="ov-series-end" cx="510" cy={ ovCoord(t.Y(line.Values[len(line.Values)-1])) } r="4"></circle>
+						</g>
+					}
+				} else if t.Daily {
 					for _, p := range t.Points {
 						if p.HasBefore {
 							<rect class="ov-prior-bar" rx="1.6" x={ ovCoord(t.X(p.Day-1) + 0.08*t.X(1)) } y={ ovCoord(t.Y(p.Before)) } width={ ovCoord(0.36*t.X(1)) } height={ ovCoord(ovGraphH-t.Y(p.Before)) }></rect>
@@ -108,7 +151,7 @@ templ overviewPlot(d Dashboard, t ovTrend) {
 					<circle class="ov-end-dot" cx="510" cy={ endY } r="4.5" vector-effect="non-scaling-stroke"></circle>
 				}
 				for _, p := range t.Points {
-					<rect class="ov-plot-hit" x={ ovCoord(t.X(p.Day-1)) } y="0" width={ ovCoord(t.X(1)) } height="180">
+					<rect class="ov-plot-hit" data-date={ d.Month.AddDate(0, 0, p.Day-1).Format("2 Jan") } x={ ovCoord(t.X(p.Day-1)) } y="0" width={ ovCoord(t.X(1)) } height="180">
 						<title>{ p.Label(t, d) }</title>
 					</rect>
 				}
@@ -138,9 +181,15 @@ templ overviewChartData(d Dashboard, t ovTrend) {
 				<thead>
 					<tr>
 						<th scope="col">Day</th>
-						<th scope="col">{ d.Month.Format("Jan 2006") }</th>
-						if t.TotalPrior > 0 {
-							<th scope="col">{ t.PriorMonth.Format("Jan 2006") }</th>
+						if len(t.Lines) > 0 {
+							for _, line := range t.Lines {
+								<th scope="col">{ line.Name() }</th>
+							}
+						} else {
+							<th scope="col">{ d.Month.Format("Jan 2006") }</th>
+							if t.TotalPrior > 0 {
+								<th scope="col">{ t.PriorMonth.Format("Jan 2006") }</th>
+							}
 						}
 					</tr>
 				</thead>
@@ -148,11 +197,17 @@ templ overviewChartData(d Dashboard, t ovTrend) {
 					for _, p := range t.Points {
 						<tr>
 							<th scope="row">{ strconv.Itoa(p.Day) }</th>
-							<td>{ Money(p.Now, d.Currency) }</td>
-							if p.HasBefore {
-								<td>{ Money(p.Before, d.Currency) }</td>
-							} else if t.TotalPrior > 0 {
-								<td>—</td>
+							if len(t.Lines) > 0 {
+								for _, line := range t.Lines {
+									<td>{ Money(line.Values[p.Day-1], d.Currency) }</td>
+								}
+							} else {
+								<td>{ Money(p.Now, d.Currency) }</td>
+								if p.HasBefore {
+									<td>{ Money(p.Before, d.Currency) }</td>
+								} else if t.TotalPrior > 0 {
+									<td>—</td>
+								}
 							}
 						</tr>
 					}

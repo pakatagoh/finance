@@ -152,6 +152,7 @@ type ovPoint struct {
 }
 
 type ovTrend struct {
+	ovComparison
 	Daily        bool
 	PriorMonth   time.Time
 	PriorThrough int
@@ -188,6 +189,10 @@ func ovBuildTrend(d Dashboard, m ovOverview) ovTrend {
 			p.Now, p.Before = current, prior
 		}
 		maxValue = max(maxValue, p.Now, p.Before)
+	}
+	t.ovComparison = ovCompare(d, m, t.Daily)
+	if len(t.Lines) > 0 {
+		maxValue = t.MaxLineValue
 	}
 	top := ovAxisTop(maxValue)
 	for i := range t.Axis {
@@ -262,8 +267,15 @@ func (t ovTrend) Line(previous bool) string {
 }
 
 func (p ovPoint) Label(t ovTrend, d Dashboard) string {
-	lbl := strconv.Itoa(p.Day) + " " + d.Month.Format("Jan") + " · " + Money(p.Now, d.Currency)
-	if p.HasBefore {
+	lbl := strconv.Itoa(p.Day) + " " + d.Month.Format("Jan")
+	if len(t.Lines) != 0 {
+		for _, line := range t.Lines {
+			lbl += "\n" + line.Name() + " · " + Money(line.Values[p.Day-1], d.Currency)
+		}
+	} else {
+		lbl += " · " + Money(p.Now, d.Currency)
+	}
+	if len(t.Lines) == 0 && p.HasBefore {
 		lbl += " / " + strconv.Itoa(p.Day) + " " + t.PriorMonth.Format("Jan") + " · " + Money(p.Before, d.Currency)
 	}
 	if !t.Daily {

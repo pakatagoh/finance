@@ -287,3 +287,72 @@
   .ov-day { padding: 5px 3px; }
   .ov-day-value { font-size: 9px; }
 }
+
+/* Bank and payment lines share one scale; the picker uses the page palette. */
+.ov-compare {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 10px;
+  min-height: 36px;
+  border: 1px solid var(--edge);
+  border-radius: var(--radius);
+  font: 600 12px/1.3 var(--type);
+  color: var(--ink);
+}
+.ov-compare:hover, .ov-compare:focus-visible { background: var(--controls); }
+.ov-compare svg { width: 16px; height: 16px; }
+.ov-reset { color: var(--ink); font: 600 12px/1.4 var(--type); text-decoration: underline; text-underline-offset: 3px; }
+.ov-comparing { grid-template-columns: minmax(0, 1fr); }
+.ov-trend:has(.ov-comparing) .ov-plot { min-height: 156px; }
+.ov-readout { margin-bottom: 4px; color: var(--soft); font: 11px/1.4 var(--type); min-height: 24px; }
+.ov-readout button { color: var(--ink); font-weight: 600; text-decoration: underline; padding: 4px 0; }
+.ov-plot-hit.ov-inspecting { fill: var(--ink); fill-opacity: .2; }
+.ov-series-0 { --series: var(--line); }
+.ov-series-1 { --series: var(--rib1); --dash: 8 4; }
+.ov-series-2 { --series: var(--rib2); --dash: 2 4; }
+.ov-series-3 { --series: var(--rib0); --dash: 10 4 2 4; }
+.ov-series { fill: none; stroke: var(--series); stroke-width: 2.6; stroke-dasharray: var(--dash, none); stroke-linecap: round; stroke-linejoin: round; }
+.ov-series-end { fill: var(--series); }
+.ov-lines-key { display: grid; gap: 6px; }
+.ov-lines-key li { display: grid; grid-template-columns: 24px 1fr auto; align-items: center; gap: 8px; font-size: 13px; overflow-wrap: anywhere; }
+.ov-lines-key b { font: 600 12px/1.4 var(--type); }
+.ov-comparing .ov-data td { white-space: nowrap; }
+.ov-comparing .ov-data th { min-width: 108px; vertical-align: bottom; }
+.ov-comparing .ov-data th:first-child { min-width: 0; }
+.ov-picker {
+  position: fixed;
+  inset: 0;
+  width: min(450px, calc(100vw - 28px));
+  max-height: min(82dvh, 680px);
+  margin: auto;
+  padding: 0;
+  color: var(--ink);
+  box-shadow: 0 16px 60px #0004;
+}
+.ov-picker:popover-open { display: flex; flex-direction: column; }
+.ov-picker::backdrop { background: #030b1ba8; }
+.ov-picker-head, .ov-picker-actions { padding: 12px 18px; flex: none; }
+.ov-picker-head button { display: grid; place-items: center; width: 36px; height: 36px; border-radius: var(--radius); }
+.ov-picker-head button:hover { background: var(--wash); }
+.ov-picker-head p { font-size: 13px; margin-top: 4px; }
+.ov-picker-list { scroll-padding-top: 62px; overflow-y: auto; overscroll-behavior: contain; border-block: 1px solid var(--edge); }
+.ov-picker-list fieldset { min-width: 0; }
+.ov-option { display: grid; grid-template-columns: 18px 1fr auto; align-items: center; gap: 10px; min-height: 44px; padding: 9px 18px 9px 32px; cursor: pointer; }
+.ov-option span { overflow-wrap: anywhere; }
+.ov-whole { position: sticky; top: 0; z-index: 1; background: var(--bg); padding-left: 18px; font-weight: 700; }
+.ov-whole small { display: block; font-weight: 400; font-size: 11px; }
+.ov-option .g-amt { font-size: 12px; white-space: normal; overflow-wrap: anywhere; text-align: right; }
+.ov-option input { width: 18px; height: 18px; cursor: pointer; accent-color: var(--accent); }
+.ov-option:has(:checked), .ov-option:hover { background: var(--wash); }
+.ov-option:has(:disabled) { cursor: default; opacity: .55; }
+.ov-picker-actions .g-apply { display: inline-flex; gap: 10px; align-items: center; min-height: 42px; }
+.ov-picker-actions .g-apply span { font: 12px/1 var(--type); }
+@media (max-width: 570px) {
+  .ov-compare { font-size: 11px; gap: 5px; padding: 7px 8px; }
+  .ov-amount { gap: 6px; }
+  .ov-lines-key li { font-size: 12px; }
+  .ov-picker-head, .ov-picker-actions { padding-inline: 14px; }
+  .ov-option { padding-inline: 24px 14px; font-size: 13px; }
+  .ov-whole { padding-left: 14px; }
+}

@@ -16,6 +16,7 @@ var ErrSelection = errors.New("invalid dashboard selection")
 // Entry contains only the fields used by the dashboard, in minor currency units.
 type Entry struct {
 	ID, Bank, Kind, Direction, Merchant, Category, Slug, Currency string
+	CardSuffix                                                    string // At most the final four digits, if supplied by the bank.
 	Amount                                                        int64
 	At                                                            time.Time
 }

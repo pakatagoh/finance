@@ -12,6 +12,7 @@ import templruntime "github.com/a-h/templ/runtime"
 import "strings"
 
 var iconPath = map[string]string{
+	"compare":  "M3 7H8M12 7H21M3 17H12M16 17H21M8 4H12V10H8ZM12 14H16V20H12Z",
 	"home":     "M3 10l9-7 9 7v10H3z M10 20v-6h4v6",
 	"pulse":    "M2 13h5l3-9 4 16 3-10 2 3h3",
 	"flow":     "M2 8c9 0 9 8 18 8M2 13c9 0 9 8 18 8M2 3c9 0 9 8 18 8M12 6c2-2 5-3 8-3M2 21c3 0 6-1 8-3",
@@ -64,7 +65,7 @@ func Icon(name string) templ.Component {
 		var templ_7745c5c3_Var2 string
 		templ_7745c5c3_Var2, templ_7745c5c3_Err = templruntime.NewAttributeExpression(iconPath[name]).Resolve(ctx)
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/ui/icons.templ`, Line: 35, Col: 192}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/ui/icons.templ`, Line: 36, Col: 192}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var2)
 		if templ_7745c5c3_Err != nil {

@@ -57,6 +57,9 @@ templ frame(title, nonce, path string, scope url.Values, body templ.Component) {
 				</div>
 			</header>
 			<div class="g-container g-content">@body</div>
+			if path == "/" {
+				<script nonce={ nonce } src="/static/js/compare.js"></script>
+			}
 			<script nonce={ nonce } src="/static/js/htmx.min.js"></script>
 			<script nonce={ nonce } src="/static/js/hx-live.min.js"></script>
 			<script nonce={ nonce } src="/static/js/hx-csp.min.js"></script>

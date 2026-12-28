@@ -11,13 +11,15 @@ transactions.
 
 ## Reviewing transactions
 
-- **Overview** (`/`) counts debit-direction credit and debit card charges. The
-  chart compares the same number of calendar days in the previous month, up
-  to its last day. Recent activity includes all methods and both directions.
+- **Overview** (`/`) totals all outgoing payments, including cards, PayNow and
+  transfers. It compares the same number of days in the previous month, up to
+  its last day. Weekday bars sum all occurrences of each weekday in the period.
+  Selecting a calendar day opens that date's entire transaction history.
 - **Flow** (`/flow`) shows all incoming and outgoing amounts, including
   transfers and PayNow. Select a method to inspect its debits.
 - **Merchants** (`/merchants`) ranks repeat card merchants by frequency or value.
-- **Transactions** (`/transactions`) searches the ledger. Open a row to edit
+- **Transactions** (`/transactions`) searches the ledger by month or exact
+  Singapore date under More filters. Open a row to edit
   its notes or category. Saving only a note leaves category mappings intact.
 
 Reports use Singapore dates and one currency at a time. The current month

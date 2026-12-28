@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/a-h/templ"
 	"github.com/pakatagoh/finance/internal/transactions"
@@ -47,8 +48,16 @@ func transactionsHandler(store transactionListQuerier, logger *slog.Logger) http
 			Merchant:  query.Get("merchant"),
 			Q:         strings.TrimSpace(query.Get("q")),
 		}
-		// Clearing the month also removes its calendar drilldown.
-		if query.Has("month") && filter.Month == "" {
+		// A native date picker supplies one ISO date. Use the same month/day
+		// boundaries as calendar links, pagination and saved return URLs.
+		if raw := query.Get("date"); raw != "" {
+			date, err := time.Parse(time.DateOnly, raw)
+			if err != nil || date.Year() < 1 {
+				http.Error(w, "Choose a valid date (YYYY-MM-DD).", http.StatusBadRequest)
+				return
+			}
+			filter.Month, filter.Day = date.Format("2006-01"), strconv.Itoa(date.Day())
+		} else if query.Has("month") && filter.Month == "" {
 			filter.Day = ""
 		}
 		w.Header().Add("Vary", "HX-Request")

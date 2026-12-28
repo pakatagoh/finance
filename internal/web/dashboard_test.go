@@ -48,8 +48,8 @@ func TestDashboardPages(t *testing.T) {
 				}
 			}
 			if tc.path == "/" {
-				if doc.Find(".ov-entry").Length() != 3 || doc.Find("#ov-trend .ov-big").Text() != "$20.00" || doc.Find("#ov-calendar-heading").Length() != 1 {
-					t.Fatal("expected card totals, three recent entries and calendar")
+				if doc.Find(".ov-entry").Length() != 3 || doc.Find("#ov-trend .ov-big").Text() != "$40.00" || doc.Find("#ov-calendar-heading").Length() != 1 {
+					t.Fatal("expected outgoing totals, three recent entries and calendar")
 				}
 			} else if doc.Find("#ov-recent-heading").Length() != 0 {
 				t.Fatal("duplicate transaction feed")

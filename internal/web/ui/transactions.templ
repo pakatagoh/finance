@@ -93,9 +93,19 @@ func ledgerWithoutFilter(f transactions.Filter, key string) string {
 	return TransactionListURL(f, 0)
 }
 
+func ledgerDate(f transactions.Filter) string {
+	day, err := strconv.Atoi(f.Day)
+	if err != nil || day < 1 || day > 31 {
+		return ""
+	}
+	return fmt.Sprintf("%s-%02d", f.Month, day)
+}
+
 func ledgerContext(f transactions.Filter) string {
 	label := "All dates"
-	if month, err := time.Parse("2006-01", f.Month); err == nil {
+	if date, err := time.Parse(time.DateOnly, ledgerDate(f)); err == nil {
+		label = date.Format("Mon, 2 January 2006")
+	} else if month, err := time.Parse("2006-01", f.Month); err == nil {
 		label = month.Format("January 2006")
 	}
 	if f.Bank != "" {
@@ -236,13 +246,19 @@ templ TransactionFilters(nonce string, p transactions.Page) {
 			</select>
 			<button class="tx-button tx-button-primary" type="submit">Apply filters</button>
 		</div>
-		<details class="tx-extra-filters" open?={ p.Filter.Direction != "" }>
+		<details class="tx-extra-filters" open?={ p.Filter.Direction != "" || p.Filter.Day != "" }>
 			<summary>More filters</summary>
 			<div class="tx-extra-row">
 				<label class="tx-month">
 					Month
 					<span class="g-month-field">
 						<input name="month" type="month" value={ p.Filter.Month }/>
+					</span>
+				</label>
+				<label class="tx-date">
+					Exact date
+					<span class="g-month-field">
+						<input type="date" name="date" value={ ledgerDate(p.Filter) }/>
 					</span>
 				</label>
 				<label>Currency<input class="tx-field" name="currency" value={ p.Filter.Currency } placeholder="Any currency" maxlength="3" pattern="[A-Za-z]{3}" title="Three-letter currency code"/></label>
@@ -262,8 +278,7 @@ templ TransactionFilters(nonce string, p transactions.Page) {
 		if p.Filter.Day != "" || p.Filter.Merchant != "" {
 			<div class="g-flex g-wrap tx-drill-filters">
 				if p.Filter.Day != "" {
-					<input type="hidden" name="day" value={ p.Filter.Day }/>
-					@LedgerFilterPill(nonce, ledgerWithoutFilter(p.Filter, "day"), "Day "+p.Filter.Day, "Clear day filter")
+					@LedgerFilterPill(nonce, ledgerWithoutFilter(p.Filter, "day"), ledgerDate(p.Filter), "Clear date filter")
 				}
 				if p.Filter.Merchant != "" {
 					<input type="hidden" name="merchant" value={ p.Filter.Merchant }/>

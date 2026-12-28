@@ -53,7 +53,7 @@ func withParams(path string, v url.Values, pairs ...string) string {
 }
 func (d Dashboard) URL(pairs ...string) string {
 	v := d.scope()
-	for _, key := range []string{"plot", "day", "mode", "channel", "sort", "shop"} {
+	for _, key := range []string{"plot", "mode", "channel", "sort", "shop"} {
 		if value := d.Param(key); value != "" {
 			v.Set(key, value)
 		}
@@ -67,7 +67,7 @@ func (d Dashboard) Detail(id string) string {
 	return withParams("/transactions/"+url.PathEscape(id), url.Values{}, "return_to", d.URL())
 }
 func (d Dashboard) BankURL(bank string) string {
-	return d.URL("bank", bank, "shop", "", "day", "", "channel", "")
+	return d.URL("bank", bank, "shop", "", "channel", "")
 }
 
 // Money formats minor units without approximation, including MinInt64.

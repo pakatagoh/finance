@@ -73,7 +73,7 @@ func TestGridDrillDowns(t *testing.T) {
 		return doc
 	}
 	home := get("/?month=2024-02")
-	if got := home.Find("#ov-trend .ov-big").Text(); got != "$2.46" || home.Find(".ov-entry").Length() != 3 {
+	if got := home.Find("#ov-trend .ov-big").Text(); got != "$3.69" || home.Find(".ov-entry").Length() != 3 {
 		t.Fatalf("incorrect overview: %s", got)
 	}
 	follow := func(doc *goquery.Document, selector string) *goquery.Document {
@@ -84,15 +84,23 @@ func TestGridDrillDowns(t *testing.T) {
 		}
 		return get(link)
 	}
+	day := follow(home, "#ov-day-1")
+	if day.Find("a.tx-row").Length() != 3 || day.Find(`input[name="date"]`).AttrOr("value", "") != "2024-02-01" {
+		t.Fatal("calendar did not open the exact Singapore date")
+	}
+	if history := get("/transactions?date=2024-01-31&currency=SGD"); history.Find("a.tx-row").Length() != 1 {
+		t.Fatal("date picker did not respect the Singapore midnight boundary")
+	}
 	charges := follow(home, "a.ov-review")
-	if charges.Find("a.tx-row").Length() != 2 {
+	if charges.Find("a.tx-row").Length() != 3 {
 		t.Fatal("review and list disagree")
 	}
 	if follow(charges, "a.tx-row").Find("#transaction-detail").Length() != 1 {
 		t.Fatal("missing detail")
 	}
-	if follow(home, `.g-nav [href^="/flow"]`).Find("#outgoing-methods").Length() != 1 {
-		t.Fatal("flow unavailable")
+	flow := follow(home, `.g-nav [href^="/flow"]`)
+	if flow.Find("#outgoing-methods").Length() != 1 || flow.Find(".ins-outgoing b").Text() != home.Find("#ov-trend .ov-big").Text() {
+		t.Fatal("flow and overview outgoing totals disagree")
 	}
 	merchants := follow(home, `.g-nav [href^="/merchants"]`)
 	if follow(merchants, `#merchant-ticket a[href^="/transactions?"]`).Find("a.tx-row").Length() != 2 {

@@ -30,16 +30,16 @@ type ovCategory struct {
 }
 
 type ovOverview struct {
-	Days                            []ovDay // Entire month, including disabled future days.
-	Elapsed, Offset, Selected, Peak int
-	Total                           int64
-	Count                           int
-	Week                            [7]int64
-	WeekMax                         int64
-	Categories                      []ovCategory
-	Uncategorised                   ovCategory
-	Recent                          []dashboard.Entry
-	Trend                           ovTrend
+	Days                  []ovDay // Entire month, including disabled future days.
+	Elapsed, Offset, Peak int
+	Total                 int64
+	Count                 int
+	Week                  [7]int64
+	WeekMax               int64
+	Categories            []ovCategory
+	Uncategorised         ovCategory
+	Recent                []dashboard.Entry
+	Trend                 ovTrend
 }
 
 func ovMonthLast(month time.Time) int {
@@ -63,7 +63,7 @@ func ovModel(d Dashboard) ovOverview {
 	groups := make(map[string]ovCategory)
 	for _, r := range d.Current {
 		at := r.At.In(d.Month.Location())
-		if !r.Card() || at.Before(d.Month) || at.Day() > m.Elapsed || !at.Before(d.Month.AddDate(0, 1, 0)) {
+		if r.Direction != "debit" || at.Before(d.Month) || at.Day() > m.Elapsed || !at.Before(d.Month.AddDate(0, 1, 0)) {
 			continue
 		}
 		day := &m.Days[at.Day()-1]
@@ -87,14 +87,6 @@ func ovModel(d Dashboard) ovOverview {
 		m.Week[w] += day.Total
 		m.WeekMax = max(m.WeekMax, m.Week[w])
 	}
-	sel, _ := strconv.Atoi(d.Param("day"))
-	if sel < 1 || sel > m.Elapsed {
-		sel = m.Peak
-		if sel == 0 && m.Elapsed > 0 {
-			sel = 1
-		}
-	}
-	m.Selected = sel
 	for slug, g := range groups {
 		if slug == "" {
 			g.Color = "ov-uncat"
@@ -184,7 +176,7 @@ func ovBuildTrend(d Dashboard, m ovOverview) ovTrend {
 	}
 	for _, r := range d.Previous {
 		at := r.At.In(previous.Location())
-		if r.Card() && !at.Before(previous) && at.Before(d.Month) && at.Day() <= t.PriorThrough {
+		if r.Direction == "debit" && !at.Before(previous) && at.Before(d.Month) && at.Day() <= t.PriorThrough {
 			t.Points[at.Day()-1].Before += r.Amount
 			t.TotalPrior += r.Amount
 		}
@@ -303,11 +295,11 @@ func ovPeriod(days int, month time.Time) string {
 	return fmt.Sprintf("1–%d %s", days, month.Format("Jan"))
 }
 
-func ovCharges(count int) string {
+func ovDebits(count int) string {
 	if count == 1 {
-		return "1 charge"
+		return "1 debit"
 	}
-	return strconv.Itoa(count) + " charges"
+	return strconv.Itoa(count) + " debits"
 }
 
 func ovSigned(r dashboard.Entry, currency string) string {
@@ -325,9 +317,9 @@ func ovFlow(d Dashboard) string {
 	return "/flow?" + q.Encode()
 }
 
-func ovSelectDay(d Dashboard, day int) string {
-	id := strconv.Itoa(day)
-	return d.URL("day", id) + "#ov-day-" + id
+// Calendar amounts are outgoing only, but a date opens the entire day's history.
+func ovDayHistory(d Dashboard, day int) string {
+	return d.List("day", strconv.Itoa(day))
 }
 
 // Calendar shading matches the legend: $0, below $25/$50/$100/$200, and $200+.

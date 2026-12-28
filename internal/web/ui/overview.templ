@@ -18,8 +18,8 @@ templ Overview(d Dashboard) {
 	<div class="g-grid ov-calendar-layout">
 		@overviewCalendar(d, m)
 		<div class="g-stack">
-			if m.Selected > 0 {
-				@overviewDay(d, m.Days[m.Selected-1], m.Selected == m.Peak)
+			if m.Peak > 0 {
+				@overviewPeak(d, m.Days[m.Peak-1])
 			}
 			@overviewWeekdays(d, m)
 		</div>
@@ -30,8 +30,8 @@ templ overviewTrend(d Dashboard, m ovOverview) {
 	{{ t := m.Trend }}
 	<section id="ov-trend" class="g-panel g-blue ov-trend" aria-labelledby="ov-trend-heading">
 		<div class="g-split g-wrap">
-			<h2 id="ov-trend-heading" class="g-label">Card spending</h2>
-			<nav class="g-switch ov-plot-switch" aria-label="Card spending view">
+			<h2 id="ov-trend-heading" class="g-label">Total outgoing</h2>
+			<nav class="g-switch ov-plot-switch" aria-label="Outgoing view">
 				<a class={ templ.KV("active", !t.Daily) } if !t.Daily { aria-current="true" } href={ templ.URL(d.URL("plot", "") + "#ov-trend") }>Total</a>
 				<a class={ templ.KV("active", t.Daily) } if t.Daily { aria-current="true" } href={ templ.URL(d.URL("plot", "daily") + "#ov-trend") }>Daily</a>
 			</nav>
@@ -43,9 +43,9 @@ templ overviewTrend(d Dashboard, m ovOverview) {
 					<strong class="ov-delta">{ ovDelta(m.Total, t.TotalPrior) }</strong>
 					<small>vs { ovPeriod(t.PriorThrough, t.PriorMonth) }</small>
 				} else if m.Elapsed > 0 {
-					<small>{ ovCharges(m.Count) } · { ovPeriod(m.Elapsed, d.Month) }</small>
+					<small>{ ovDebits(m.Count) } · { ovPeriod(m.Elapsed, d.Month) }</small>
 				} else {
-					<small>No card spending yet</small>
+					<small>No outgoing payments yet</small>
 				}
 			</div>
 		</div>
@@ -64,7 +64,7 @@ templ overviewTrend(d Dashboard, m ovOverview) {
 			}
 		</div>
 		<a class="ov-flow" href={ templ.URL(ovFlow(d)) }>
-			<span>PayNow and transfers excluded</span>
+			<span>Includes PayNow and transfers</span>
 			<strong>View flow @Icon("right")</strong>
 		</a>
 	</section>
@@ -81,9 +81,9 @@ templ overviewPlot(d Dashboard, t ovTrend) {
 			<svg viewBox="0 0 510 180" preserveAspectRatio="none" role="img" aria-labelledby="ov-plot-title">
 				<title id="ov-plot-title">
 					if t.Daily {
-						Daily card spending
+						Daily outgoing
 					} else {
-						Cumulative card spending
+						Cumulative outgoing
 					}
 					{ " for " + d.Month.Format("January 2006") }
 				</title>
@@ -129,13 +129,13 @@ templ overviewPlot(d Dashboard, t ovTrend) {
 templ overviewChartData(d Dashboard, t ovTrend) {
 	<details class="ov-data">
 		<summary>Chart data</summary>
-		<div class="ov-data-scroll" tabindex="0" role="region" aria-label="Card spending chart values">
+		<div class="ov-data-scroll" tabindex="0" role="region" aria-label="Outgoing chart values">
 			<table>
 				<caption>
 					if t.Daily {
-						Daily card spending
+						Daily outgoing
 					} else {
-						Cumulative card spending
+						Cumulative outgoing
 					}
 					({ d.Currency })
 				</caption>
@@ -170,10 +170,10 @@ templ overviewCategories(d Dashboard, m ovOverview) {
 	<section class="g-panel ov-categories" aria-labelledby="ov-category-heading">
 		<div class="g-split g-wrap">
 			<h2 id="ov-category-heading">By category</h2>
-			<a class="g-link" href={ templ.URL(d.List("type", "cards")) }>{ ovCharges(m.Count) } @Icon("right")</a>
+			<a class="g-link" href={ templ.URL(d.List("direction", "debit")) }>{ ovDebits(m.Count) } @Icon("right")</a>
 		</div>
 		if m.Count == 0 {
-			<p class="ov-empty">No card charges this month.</p>
+			<p class="ov-empty">No outgoing payments this month.</p>
 		} else {
 			<svg class="ov-strip" viewBox="0 0 500 17" preserveAspectRatio="none" aria-hidden="true">
 				for _, part := range m.Strip() {
@@ -199,11 +199,11 @@ templ overviewCategories(d Dashboard, m ovOverview) {
 				</details>
 			}
 			if un := m.Uncategorised; un.Count > 0 {
-				<a class="ov-review" href={ templ.URL(d.List("type", "cards", "category", "uncategorized")) }>
+				<a class="ov-review" href={ templ.URL(d.List("direction", "debit", "category", "uncategorized")) }>
 					@Icon("tag")
 					<span class="ov-grow">
 						<strong>{ strconv.Itoa(un.Count) } to categorise</strong>
-						<small>{ Money(un.Total, d.Currency) } · { reportPercent(un.Total, m.Total) } of card spend</small>
+						<small>{ Money(un.Total, d.Currency) } · { reportPercent(un.Total, m.Total) } of total outgoing</small>
 					</span>
 					@Icon("right")
 				</a>
@@ -213,7 +213,7 @@ templ overviewCategories(d Dashboard, m ovOverview) {
 }
 
 templ overviewCategory(d Dashboard, cat ovCategory) {
-	<a class="ov-cat-row" href={ templ.URL(d.List("type", "cards", "category", cat.Slug)) }>
+	<a class="ov-cat-row" href={ templ.URL(d.List("direction", "debit", "category", cat.Slug)) }>
 		<span class={ "ov-cat-dot", cat.Color } aria-hidden="true"></span>
 		<span class="ov-grow ov-cat-name">{ cat.Name }</span>
 		<b class="g-amt">{ Money(cat.Total, d.Currency) }</b>
@@ -252,9 +252,10 @@ templ overviewCalendar(d Dashboard, m ovOverview) {
 		<div class="g-split g-wrap">
 			<h2 id="ov-calendar-heading">Spending calendar</h2>
 			if m.Peak > 0 {
-				<a class="g-pill ov-peak" href={ templ.URL(ovSelectDay(d, m.Peak)) }>Peak · { m.Days[m.Peak-1].Date.Format("2 Jan") }</a>
+				<a class="g-pill ov-peak" href={ templ.URL(ovDayHistory(d, m.Peak)) }>Peak · { m.Days[m.Peak-1].Date.Format("2 Jan") }</a>
 			}
 		</div>
+		<p class="ov-caption">Daily outgoing amounts. Select a date to see all transactions.</p>
 		<div class="ov-calendar">
 			for _, weekday := range ovWeekdays {
 				<span class="ov-weekletter" aria-hidden="true">{ weekday }</span>
@@ -271,8 +272,8 @@ templ overviewCalendar(d Dashboard, m ovOverview) {
 				if day > m.Elapsed {
 					<span class="ov-day ov-unavailable" aria-label={ label + " · Not yet elapsed" } title={ label + " · Not yet elapsed" }>{ strconv.Itoa(day) }</span>
 				} else {
-					{{ label += " · " + Money(cell.Total, d.Currency) }}
-					<a id={ id } class={ "ov-day", ovDayClass(ovShade(cell.Total)) } href={ templ.URL(ovSelectDay(d, day)) } if day == m.Selected { aria-current="date" } aria-label={ label } title={ label }>
+					{{ label += " · " + Money(cell.Total, d.Currency) + " outgoing · View all transactions" }}
+					<a id={ id } class={ "ov-day", ovDayClass(ovShade(cell.Total)) } href={ templ.URL(ovDayHistory(d, day)) } aria-label={ label } title={ label }>
 						<b>{ strconv.Itoa(day) }</b>
 						if cell.Total > 0 {
 							<span class="ov-day-value">{ ovCompact(cell.Total, d.Currency) }</span>
@@ -282,7 +283,7 @@ templ overviewCalendar(d Dashboard, m ovOverview) {
 			}
 		</div>
 		<div class="ov-heat-key">
-			<span class="ov-heat-range" aria-label="Darker squares show higher card spending">
+			<span class="ov-heat-range" aria-label="Colour scale for daily outgoing amounts">
 				{ ovCompact(0, d.Currency) }
 				for shade := 0; shade <= 5; shade++ {
 					<i class={ ovDayClass(shade) } aria-hidden="true"></i>
@@ -294,28 +295,17 @@ templ overviewCalendar(d Dashboard, m ovOverview) {
 	</section>
 }
 
-templ overviewDay(d Dashboard, day ovDay, peak bool) {
+templ overviewPeak(d Dashboard, day ovDay) {
 	<section class="g-panel ov-receipt" aria-labelledby="ov-receipt-heading">
 		<div class="ov-receipt-head">
 			<div class="g-split g-wrap">
 				<h2 id="ov-receipt-heading" class="g-label">{ day.Date.Format("Mon, 2 Jan") }</h2>
-				if peak {
-					<span class="g-pill">Highest day</span>
-				}
+				<span class="g-pill">Highest day</span>
 			</div>
 			<p class="ov-big">{ Money(day.Total, d.Currency) }</p>
-			<small>
-				if len(day.Rows) == 1 {
-					1 card charge
-				} else {
-					{ strconv.Itoa(len(day.Rows)) } card charges
-				}
-			</small>
+			<small>{ ovDebits(len(day.Rows)) }</small>
 		</div>
 		<div class="ov-receipt-body">
-			if len(day.Rows) == 0 {
-				<p class="ov-empty">No card charges that day.</p>
-			}
 			for _, row := range day.Rows[:min(len(day.Rows), 4)] {
 				<a class="ov-receipt-row" href={ templ.URL(d.Detail(row.ID)) }>
 					@TxIcon(row.Kind, row.Category)
@@ -328,7 +318,7 @@ templ overviewDay(d Dashboard, day ovDay, peak bool) {
 				</a>
 			}
 			if len(day.Rows) > 4 {
-				<a class="g-link" href={ templ.URL(d.List("type", "cards", "day", strconv.Itoa(day.Date.Day()))) }>All { ovCharges(len(day.Rows)) } @Icon("right")</a>
+				<a class="g-link" href={ templ.URL(d.List("direction", "debit", "day", strconv.Itoa(day.Date.Day()))) }>All { ovDebits(len(day.Rows)) } @Icon("right")</a>
 			}
 		</div>
 	</section>
@@ -336,7 +326,8 @@ templ overviewDay(d Dashboard, day ovDay, peak bool) {
 
 templ overviewWeekdays(d Dashboard, m ovOverview) {
 	<section class="g-panel" aria-labelledby="ov-week-heading">
-		<h2 id="ov-week-heading">Totals by weekday</h2>
+		<h2 id="ov-week-heading">Outgoing by weekday</h2>
+		<p class="ov-caption">For example, Mon adds up all outgoing payments on Mondays in { d.Month.Format("January") }.</p>
 		<div class="ov-week">
 			for i, value := range m.Week {
 				{{

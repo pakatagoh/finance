@@ -1,4 +1,4 @@
-/* Grid overview: card-only charts and calendar, all-method activity. */
+/* Grid overview: all outgoing payments in charts and calendar, all-method activity. */
 .g-grid.ov-top { align-items: stretch; }
 .g-grid.ov-top:has(.ov-more[open]) { align-items: start; }
 .g-grid.ov-calendar-layout { grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); }
@@ -194,6 +194,7 @@
 .ov-entry-short-date { display: none; }
 .ov-credit { color: var(--green); }
 
+.ov-caption { margin-top: 6px; font-size: 13px; color: var(--soft); }
 .ov-calendar {
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr));
@@ -215,7 +216,6 @@
   color: var(--ink);
   font: 13px/1.2 var(--type);
 }
-.ov-day[aria-current="date"] { outline: 2px solid var(--ink); outline-offset: 1px; }
 .ov-day[href]:hover { box-shadow: inset 0 0 0 1px currentColor; }
 .ov-day[href]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .ov-day.ov-unavailable { color: var(--soft); background: none; border: 1px dashed var(--edge); }

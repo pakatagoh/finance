@@ -14,11 +14,11 @@
 .tx-filter-row,
 .tx-extra-row { display: grid; gap: 8px; min-width: 0; }
 .tx-filter-row { grid-template-columns: minmax(0, 1.7fr) repeat(3, minmax(0, 1fr)) auto; }
-.tx-extra-row { grid-template-columns: repeat(3, minmax(0, 1fr)); margin-top: 8px; max-width: 660px; }
+.tx-extra-row { grid-template-columns: repeat(4, minmax(0, 1fr)); margin-top: 8px; max-width: 900px; }
 .tx-extra-row > label,
 .tx-edit-field { display: grid; gap: 6px; min-width: 0; font-size: 13px; }
 .tx-extra-row > label { grid-template-columns: minmax(0, 1fr); color: var(--soft); }
-.tx-month .g-month-field { background: var(--paper); color: var(--ink); }
+.tx-extra-row .g-month-field { background: var(--paper); color: var(--ink); }
 .tx-extra-row .tx-field { min-height: 46px; }
 .tx-extra-filters > summary {
   width: fit-content;
@@ -188,6 +188,10 @@
 :root[data-theme="dark"] .tx-error { --tx-alert: #ffadb0; }
 .tx-error .tx-button, .tx-error .g-link { margin-top: 8px; }
 
+@media (max-width: 900px) {
+  .tx-extra-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
 @media (max-width: 830px) {
   .tx-detail-grid { grid-template-columns: minmax(0, 1fr); }
   .tx-filter-row { grid-template-columns: repeat(3, minmax(0, 1fr)) auto; }
@@ -195,8 +199,8 @@
 }
 
 @media (max-width: 570px) {
-  .tx-filter-row, .tx-extra-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .tx-month { grid-column: 1 / -1; }
+  .tx-filter-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .tx-month, .tx-date { grid-column: 1 / -1; }
   .tx-filter-row .tx-button, .tx-search { width: 100%; }
   .tx-field { font-size: 16px; }
   .tx-row {

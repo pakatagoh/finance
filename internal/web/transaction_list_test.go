@@ -199,8 +199,11 @@ func TestTransactionsDrilldownFiltersPersistAcrossPaginationAndDetail(t *testing
 		t.Fatalf("request: %d filter=%+v page=%d", w.Code, s.gotFilter, s.gotPage)
 	}
 	form := doc.Find(".tx-filters")
+	if form.Find(`input[type=date][name=date]`).AttrOr("value", "") != "2026-02-28" || form.Find(`input[name=day]`).Length() != 0 {
+		t.Fatal("exact date must be editable without a conflicting hidden day")
+	}
 	for key, want := range values {
-		if key == "page" {
+		if key == "page" || key == "day" {
 			continue
 		}
 		field := form.Find(`[name="` + key + `"]`)
@@ -237,5 +240,23 @@ func TestLedgerClearedMonthAndCurrencyCase(t *testing.T) {
 	TransactionsHandler(s).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/transactions?month=&day=2&currency=sgd", nil))
 	if rec.Code != 200 || s.gotFilter != (transactions.Filter{Currency: "SGD"}) {
 		t.Fatalf("unexpected scope %+v", s.gotFilter)
+	}
+}
+
+func TestLedgerExactDate(t *testing.T) {
+	s := &listStoreStub{page: transactions.Page{Page: 1}}
+	rec := httptest.NewRecorder()
+	TransactionsHandler(s).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/transactions?month=2025-12&date=2024-02-09&currency=SGD&bank=A", nil))
+	if rec.Code != 200 || s.gotFilter != (transactions.Filter{Month: "2024-02", Day: "9", Bank: "A", Currency: "SGD"}) {
+		t.Fatalf("unexpected scope %+v", s.gotFilter)
+	}
+	doc := parseHTML(t, rec.Body.String())
+	if !strings.Contains(doc.Find(".tx-context").Text(), "9 February 2024") || doc.Find(`a[aria-label^="Clear date filter"]`).AttrOr("href", "") != "/transactions?bank=A&currency=SGD&month=2024-02" {
+		t.Fatal("date context or clearing link lost scope")
+	}
+	bad := httptest.NewRecorder()
+	TransactionsHandler(s).ServeHTTP(bad, httptest.NewRequest(http.MethodGet, "/transactions?date=2025-02-29", nil))
+	if bad.Code != http.StatusBadRequest {
+		t.Fatal("invalid date must not widen the filter")
 	}
 }

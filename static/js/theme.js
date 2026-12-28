@@ -57,3 +57,16 @@ document.addEventListener('htmx:after:swap', () => {
 document.addEventListener('htmx:after:history:push', () => {
   if (document.getElementById('transaction-results')) window.scrollTo(0, 0);
 });
+
+// An exact day belongs to one month. Switching months returns to the full
+// month; clearing a date keeps its month. Delegate across HTMX replacements.
+document.addEventListener('change', event => {
+  const input = event.target;
+  if (!input.matches('.tx-extra-row input[type="month"], .tx-extra-row input[type="date"]')) return;
+  const fields = input.form.elements;
+  if (input.name === 'date' && input.value) {
+    fields.namedItem('month').value = input.value.slice(0, 7);
+  } else if (input.name === 'month') {
+    fields.namedItem('date').value = '';
+  }
+});

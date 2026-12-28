@@ -31,7 +31,7 @@ templ ovLinePicker(d Dashboard, t ovTrend) {
 			}
 		</div>
 		<div class="ov-picker-actions g-split">
-			<a class="g-link" href={ templ.URL(d.URL("line", "") + "#ov-trend") }>All combined</a>
+			<a class="g-link" href={ templ.URL(d.URL("line", ovCombined) + "#ov-trend") }>All combined</a>
 			<button type="submit" class="g-apply">Apply <span aria-live="polite">{ strconv.Itoa(len(t.Lines)) }/{ strconv.Itoa(ovMaxLines) }</span></button>
 		</div>
 	</form>

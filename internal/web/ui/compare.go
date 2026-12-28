@@ -9,7 +9,10 @@ import (
 	"github.com/pakatagoh/finance/internal/dashboard"
 )
 
-const ovMaxLines = 4
+const (
+	ovMaxLines = 4
+	ovCombined = "combined"
+)
 
 type ovSource struct{ Bank, Kind, Suffix string }
 
@@ -96,6 +99,7 @@ func ovCompare(d Dashboard, m ovOverview, daily bool) ovComparison {
 	})
 	var c ovComparison
 	requested := d.Params["line"]
+	byBank := len(requested) == 0
 	for _, key := range keys {
 		line := series[key]
 		if key.Kind == "" {
@@ -107,7 +111,7 @@ func ovCompare(d Dashboard, m ovOverview, daily bool) ovComparison {
 				continue
 			}
 		}
-		if len(c.Lines) == ovMaxLines || !slices.Contains(requested, key.ID()) {
+		if len(c.Lines) == ovMaxLines || !(byBank && key.Kind == "" || slices.Contains(requested, key.ID())) {
 			continue
 		}
 		line.Selected = true

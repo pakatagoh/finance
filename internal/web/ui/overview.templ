@@ -62,7 +62,7 @@ templ overviewTrend(d Dashboard, m ovOverview) {
 			<div class="g-flex g-wrap ov-delta-line">
 				if len(t.Lines) > 0 {
 					<small>of { Money(m.Total, d.Currency) } total</small>
-					<a class="ov-reset" href={ templ.URL(d.URL("line", "") + "#ov-trend") }>All combined</a>
+					<a class="ov-reset" href={ templ.URL(d.URL("line", ovCombined) + "#ov-trend") }>All combined</a>
 				} else if t.TotalPrior > 0 {
 					<strong class="ov-delta">{ ovDelta(m.Total, t.TotalPrior) }</strong>
 					<small>vs { ovPeriod(t.PriorThrough, t.PriorMonth) }</small>

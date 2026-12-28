@@ -45,6 +45,7 @@ func TestOverviewModelUsesAllDebitsForCharts(t *testing.T) {
 		ovTestRow(prior, 28, "prev-card", "debit_card", "debit", "dining", 500),
 		ovTestRow(prior, 27, "prev-pay", "paynow", "debit", "dining", 1000),
 	}
+	d.Params = url.Values{"line": {ovCombined}}
 	m := ovModel(d)
 	if m.Total != 6650 || m.Count != 4 || m.Uncategorised.Total != 6250 || len(m.Categories) != 1 || m.Categories[0].Total != 400 {
 		t.Fatalf("wrong outgoing totals or categories: total=%d count=%d categorised=%v uncategorised=%v", m.Total, m.Count, m.Categories, m.Uncategorised)
@@ -62,7 +63,7 @@ func TestOverviewModelUsesAllDebitsForCharts(t *testing.T) {
 	if got := ovDelta(m.Total, trend.TotalPrior); got != "↗ 343% higher" {
 		t.Fatalf("delta = %q", got)
 	}
-	d.Params = url.Values{"plot": {"daily"}}
+	d.Params = url.Values{"plot": {"daily"}, "line": {ovCombined}}
 	m = ovModel(d)
 	if !m.Trend.Daily || m.Trend.Points[28].Now != 6300 || m.Trend.Points[27].Before != 500 || len(m.Days[1].Rows) != 1 {
 		t.Fatalf("wrong daily trend: points 28–29=%v", m.Trend.Points[27:29])
@@ -101,7 +102,7 @@ func ovTestHref(t *testing.T, selected *goquery.Selection) *url.URL {
 func TestOverviewRenderInteractionsAndExactValues(t *testing.T) {
 	d := ovTestDashboard(3)
 	d.Currency = "EUR"
-	d.Params = url.Values{"plot": {"daily"}}
+	d.Params = url.Values{"plot": {"daily"}, "line": {ovCombined}}
 	d.Current = []dashboard.Entry{
 		ovTestRow(d.Month, 3, "incoming", "incoming_transfer", "credit", "", 40000),
 		ovTestRow(d.Month, 3, "payment", "paynow", "debit", "", 6500),

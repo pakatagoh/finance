@@ -55,7 +55,7 @@ func (d Dashboard) URL(pairs ...string) string {
 	v := d.scope()
 	if d.Path == "/" {
 		for _, id := range d.Params["line"] {
-			if len(id) == 16 && len(v["line"]) < ovMaxLines {
+			if (len(id) == 16 || id == ovCombined) && len(v["line"]) < ovMaxLines {
 				v.Add("line", id)
 			}
 		}

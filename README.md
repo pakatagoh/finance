@@ -14,8 +14,8 @@ transactions.
 - **Overview** (`/`) totals all outgoing payments, including cards, PayNow and
   transfers. It compares the same number of days in the previous month, up to
   its last day.
-  Use **Compare** to plot up to four bank totals or individual payment methods
-  for the selected month. Cards are grouped by bank, card type and the reported
+  The default chart draws one line per bank, up to four banks. Use **Compare**
+  to choose up to four bank totals or individual payment methods for the month. Cards are grouped by bank, card type and the reported
   last four digits. Missing endings share a separate group for that bank and type.
   **All combined** restores the previous-month comparison. These choices only
   affect the chart. Selecting a calendar day opens that date's entire history.

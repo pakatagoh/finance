@@ -34,8 +34,6 @@ type ovOverview struct {
 	Elapsed, Offset, Peak int
 	Total                 int64
 	Count                 int
-	Week                  [7]int64
-	WeekMax               int64
 	Categories            []ovCategory
 	Uncategorised         ovCategory
 	Recent                []dashboard.Entry
@@ -83,9 +81,6 @@ func ovModel(d Dashboard) ovOverview {
 		if day.Total > 0 && (m.Peak == 0 || day.Total > m.Days[m.Peak-1].Total) {
 			m.Peak = i + 1
 		}
-		w := ovWeekIndex(day.Date)
-		m.Week[w] += day.Total
-		m.WeekMax = max(m.WeekMax, m.Week[w])
 	}
 	for slug, g := range groups {
 		if slug == "" {
@@ -346,7 +341,7 @@ func ovRound(n, unit int64) int64 {
 	return n/unit + (n%unit+unit/2)/unit
 }
 
-// The calendar, mini-bars and axes use compact rounded labels. Their day links,
+// The calendar and axes use compact rounded labels. Their day links,
 // point titles and data table retain the exact amounts, including the currency.
 func ovCompact(amount int64, currency string) string {
 	prefix := ""
@@ -376,8 +371,4 @@ func ovAxisLabel(value int64, t ovTrend, currency string) string {
 		return Money(value, currency)
 	}
 	return ovCompact(value, currency)
-}
-
-func ovWeekBar(total, maxTotal int64) float64 {
-	return 2 + ovScale(total, maxTotal, 55)
 }

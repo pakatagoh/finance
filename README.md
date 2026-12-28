@@ -13,7 +13,7 @@ transactions.
 
 - **Overview** (`/`) totals all outgoing payments, including cards, PayNow and
   transfers. It compares the same number of days in the previous month, up to
-  its last day. Weekday bars sum all occurrences of each weekday in the period.
+  its last day.
   Selecting a calendar day opens that date's entire transaction history.
 - **Flow** (`/flow`) shows all incoming and outgoing amounts, including
   transfers and PayNow. Select a method to inspect its debits.

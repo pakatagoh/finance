@@ -1,7 +1,6 @@
 package ui
 
 import (
-	"fmt"
 	"strconv"
 	"time"
 
@@ -17,12 +16,9 @@ templ Overview(d Dashboard) {
 	@overviewRecent(d, m.Recent)
 	<div class="g-grid ov-calendar-layout">
 		@overviewCalendar(d, m)
-		<div class="g-stack">
-			if m.Peak > 0 {
-				@overviewPeak(d, m.Days[m.Peak-1])
-			}
-			@overviewWeekdays(d, m)
-		</div>
+		if m.Peak > 0 {
+			@overviewPeak(d, m.Days[m.Peak-1])
+		}
 	</div>
 }
 
@@ -319,29 +315,6 @@ templ overviewPeak(d Dashboard, day ovDay) {
 			}
 			if len(day.Rows) > 4 {
 				<a class="g-link" href={ templ.URL(d.List("direction", "debit", "day", strconv.Itoa(day.Date.Day()))) }>All { ovDebits(len(day.Rows)) } @Icon("right")</a>
-			}
-		</div>
-	</section>
-}
-
-templ overviewWeekdays(d Dashboard, m ovOverview) {
-	<section class="g-panel" aria-labelledby="ov-week-heading">
-		<h2 id="ov-week-heading">Outgoing by weekday</h2>
-		<p class="ov-caption">For example, Mon adds up all outgoing payments on Mondays in { d.Month.Format("January") }.</p>
-		<div class="ov-week">
-			for i, value := range m.Week {
-				{{
-					height := ovWeekBar(value, m.WeekMax)
-					label := fmt.Sprintf("%s · %s", ovWeekdays[i], Money(value, d.Currency))
-				}}
-				<div class="ov-weekday" title={ label }>
-					<span class="ov-visually-hidden">{ label }</span>
-					<b class="ov-week-value" aria-hidden="true">{ ovCompact(value, d.Currency) }</b>
-					<svg height={ ovCoord(height) } viewBox="0 0 40 57" preserveAspectRatio="none" aria-hidden="true">
-						<rect class={ templ.KV("ov-week-peak", value > 0 && value == m.WeekMax) } x="0" y="0" width="40" height="57" rx="3"></rect>
-					</svg>
-					<small aria-hidden="true">{ ovWeekdays[i] }</small>
-				</div>
 			}
 		</div>
 	</section>

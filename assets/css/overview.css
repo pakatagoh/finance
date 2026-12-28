@@ -2,18 +2,9 @@
 .g-grid.ov-top { align-items: stretch; }
 .g-grid.ov-top:has(.ov-more[open]) { align-items: start; }
 .g-grid.ov-calendar-layout { grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); }
+.ov-calendar-panel:only-child { grid-column: 1 / -1; }
 .ov-grow { flex: 1; min-width: 0; }
 .ov-empty { color: var(--soft); font-size: 13px; margin: 16px 0 8px; }
-.ov-visually-hidden {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  padding: 0;
-  margin: -1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
 .ov-trend,
 .ov-day { scroll-margin-top: 85px; }
 .ov-trend {
@@ -246,20 +237,6 @@
 .ov-receipt-row { padding: 12px 0; min-height: 62px; }
 .ov-receipt-row + .ov-receipt-row { border-top: 1px solid var(--edge); }
 .ov-receipt-row small { font: 11px/1.4 var(--type); color: var(--soft); margin-top: 3px; }
-.ov-week {
-  display: grid;
-  grid-template-columns: repeat(7, minmax(0, 1fr));
-  gap: 8px;
-  margin-top: 20px;
-  text-align: center;
-  align-items: end;
-}
-.ov-weekday { display: grid; justify-items: center; min-width: 0; }
-.ov-weekday small { color: var(--soft); font-size: 11px; }
-.ov-week-value { font-size: 12px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
-.ov-weekday svg { display: block; width: 68%; margin: 4px 0 5px; }
-.ov-weekday rect { fill: var(--wash); }
-.ov-weekday .ov-week-peak { fill: var(--accent); }
 
 @media (max-width: 990px) {
   .ov-day { padding: 5px 4px; }
@@ -300,8 +277,6 @@
   .ov-calendar { gap: 5px; }
   .ov-day { min-height: clamp(43px, 12.5vw, 60px); padding: 5px; }
   .ov-day-value { font-size: 10px; }
-  .ov-week { gap: 5px; }
-  .ov-week-value { font-size: 11px; }
 }
 @media (max-width: 390px) {
   .ov-entry { grid-template-columns: 32px minmax(0, 1fr) fit-content(50%); }
@@ -312,4 +287,3 @@
   .ov-day { padding: 5px 3px; }
   .ov-day-value { font-size: 9px; }
 }
-EOF

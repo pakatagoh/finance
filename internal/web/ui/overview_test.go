@@ -52,9 +52,6 @@ func TestOverviewModelUsesAllDebitsForCharts(t *testing.T) {
 	if m.Elapsed != 30 || len(m.Days) != 31 || m.Offset != 5 || m.Peak != 29 {
 		t.Fatalf("wrong calendar: elapsed=%d length=%d offset=%d peak=%d", m.Elapsed, len(m.Days), m.Offset, m.Peak)
 	}
-	if m.Week[5] != 6400 || m.Week[6] != 250 || m.WeekMax != 6400 {
-		t.Fatalf("wrong weekday totals: %v (max %d)", m.Week, m.WeekMax)
-	}
 	if len(m.Recent) != 3 || m.Recent[0].ID != "in" || m.Recent[1].ID != "pay" || m.Recent[2].ID != "late-card" {
 		t.Fatalf("wrong recent entries: %v", m.Recent)
 	}
@@ -166,15 +163,15 @@ func TestOverviewRenderInteractionsAndExactValues(t *testing.T) {
 	if doc.Find(".ov-receipt-row").Length() != 4 || more.Query().Get("direction") != "debit" || more.Query().Has("type") || more.Query().Get("day") != "2" {
 		t.Fatalf("selected-day receipt link = %s", more)
 	}
-	if doc.Find(".ov-weekday").Length() != 7 || !strings.Contains(doc.Find(".ov-weekday").Last().Text(), "Sun · EUR 200.00") {
-		t.Fatal("weekday chart must expose its exact values")
+	if doc.Find(".ov-calendar .ov-weekletter").Length() != 7 || doc.Find(".ov-calendar-layout > section").Length() != 2 {
+		t.Fatal("expected the calendar with weekday labels and the highest-day summary")
 	}
 }
 
 func TestOverviewEmptyAndSingleDay(t *testing.T) {
 	d := ovTestDashboard(1)
 	doc := ovTestRender(t, d)
-	if doc.Find(".ov-review, .ov-peak, .ov-week-peak, .ov-entry").Length() != 0 || doc.Find(".ov-plot-hit").Length() != 1 || doc.Find(".ov-receipt").Length() != 0 {
+	if doc.Find(".ov-review, .ov-peak, .ov-entry").Length() != 0 || doc.Find(".ov-plot-hit").Length() != 1 || doc.Find(".ov-receipt").Length() != 0 {
 		t.Fatal("empty day should have no peak receipt and no peak or review links")
 	}
 	d.Current = []dashboard.Entry{ovTestRow(d.Month, 1, "tiny", "debit_card", "debit", "small", 1)}

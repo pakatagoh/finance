@@ -32,7 +32,7 @@ func comparisonData() Dashboard {
 func TestComparisonSourcesAndScale(t *testing.T) {
 	d := comparisonData()
 	m := ovModel(d)
-	if m.Total != 6129 || m.Trend.TotalPrior != 60000 || len(m.Trend.Lines) != 0 || len(m.Trend.Groups) != 2 {
+	if m.Total != 6129 || m.Trend.TotalPrior != 60000 || len(m.Trend.Lines) != 2 || m.Trend.SelectedTotal != m.Total || len(m.Trend.Groups) != 2 {
 		t.Fatalf("wrong default or bank groups: %d %+v", m.Total, m.Trend)
 	}
 	a, b := m.Trend.Groups[0], m.Trend.Groups[1]
@@ -72,9 +72,9 @@ func TestComparisonDoesNotDoubleCount(t *testing.T) {
 	if len(m.Trend.Lines) != 2 || m.Trend.SelectedTotal != m.Total {
 		t.Fatal("a whole bank must supersede its component methods")
 	}
-	d.Params = url.Values{"line": {"unknown"}}
+	d.Params = url.Values{"line": {ovCombined}}
 	if len(ovModel(d).Trend.Lines) != 0 {
-		t.Fatal("unknown selection should show combined chart")
+		t.Fatal("combined option should not draw separate lines")
 	}
 	for _, method := range m.Trend.Groups[0].Methods {
 		d.Params.Add("line", method.ID())
@@ -99,7 +99,10 @@ func TestComparisonControlsAndDrilldowns(t *testing.T) {
 	if !slices.Equal(toggle.Query()["line"], ids) || toggle.Query().Get("plot") != "daily" {
 		t.Fatalf("lost line selection: %s", toggle)
 	}
-	for _, raw := range []string{d.BankURL("B"), ovTestHref(t, doc.Find(".ov-reset")).String(), ovTestHref(t, doc.Find("#ov-day-1")).String(), ovTestHref(t, doc.Find(".ov-flow")).String()} {
+	if got := ovTestHref(t, doc.Find(".ov-reset")).Query().Get("line"); got != ovCombined {
+		t.Fatalf("combined reset = %s", got)
+	}
+	for _, raw := range []string{d.BankURL("B"), ovTestHref(t, doc.Find("#ov-day-1")).String(), ovTestHref(t, doc.Find(".ov-flow")).String()} {
 		if strings.Contains(raw, "line=") {
 			t.Fatalf("selection leaked into %s", raw)
 		}

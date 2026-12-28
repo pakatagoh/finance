@@ -177,10 +177,20 @@ jobs:
           docker tag finance:ci-categorizer "$registry/finance-categorizer:$RELEASE_TAG"
           docker tag finance:ci-backup "$registry/finance-backup:$RELEASE_TAG"
           docker tag finance:ci-runtime "$registry/finance:$RELEASE_TAG"
-          docker push "$registry/finance-categorizer:$RELEASE_TAG"
-          docker push "$registry/finance-backup:$RELEASE_TAG"
-          # Keep the Flux-tracked web package and tag format unchanged.
-          docker push "$registry/finance:$RELEASE_TAG"
+          # A registry may drop a blob during upload. Retrying is idempotent and
+          # republishes the same verified image, never a fresh build.
+          for image in finance-categorizer finance-backup finance; do
+            for attempt in 1 2 3; do
+              if docker push "$registry/$image:$RELEASE_TAG"; then
+                break
+              fi
+              if [[ $attempt == 3 ]]; then
+                exit 1
+              fi
+              echo "Retrying $image after registry upload failure"
+              sleep "$((attempt * 5))"
+            done
+          done
 
       - name: Retain newest 10 image versions
         if: steps.tag.outputs.value != ''

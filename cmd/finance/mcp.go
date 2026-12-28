@@ -29,7 +29,12 @@ func mcpCommand(ctx context.Context) error {
 		return errors.New("MCP pool initialization failed")
 	}
 	defer pool.Close()
-	handler, err := financemcp.New(pool, os.Getenv("FINANCE_MCP_TOKEN_HASHES"))
+	issuer := os.Getenv("FINANCE_MCP_OAUTH_ISSUER")
+	handler, err := financemcp.NewWithOAuth(pool, os.Getenv("FINANCE_MCP_TOKEN_HASHES"), financemcp.OAuthConfig{
+		Issuer:   issuer,
+		JWKSURL:  issuer + "/protocol/openid-connect/certs",
+		Resource: os.Getenv("FINANCE_MCP_OAUTH_RESOURCE"),
+	})
 	if err != nil {
 		return err
 	}

@@ -4,6 +4,7 @@ package financemcp
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -18,6 +19,10 @@ func tool(name, description string) *mcp.Tool {
 }
 
 func New(pool *pgxpool.Pool, hashes string) (http.Handler, error) {
+	return NewWithOAuth(pool, hashes, OAuthConfig{})
+}
+
+func NewWithOAuth(pool *pgxpool.Pool, hashes string, oauthConfig OAuthConfig) (http.Handler, error) {
 	allowed := map[[32]byte]bool{}
 	for _, v := range strings.Split(hashes, ",") {
 		b, err := hex.DecodeString(strings.TrimSpace(v))
@@ -33,7 +38,28 @@ func New(pool *pgxpool.Pool, hashes string) (http.Handler, error) {
 	mcp.AddTool(s, tool("summarize_transactions", "Exact totals and counts by currency and direction, optionally broken down further. Includes transfers and reversals unless filtered. Compare periods by calling twice."), q.summary)
 	mcp.AddTool(s, tool("list_categories", "List category names and filter slugs, including archived categories."), q.categories)
 	h := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return s }, &mcp.StreamableHTTPOptions{Stateless: true, JSONResponse: true})
+	var oauth *oauthAuthenticator
+	metadataURL := ""
+	if oauthConfig.Issuer != "" {
+		if oauthConfig.JWKSURL == "" || oauthConfig.Resource == "" {
+			return nil, errors.New("OAuth issuer, JWKS URL and resource are required together")
+		}
+		oauth = newOAuthAuthenticator(oauthConfig)
+		metadataURL = strings.TrimSuffix(oauthConfig.Resource, "/mcp") + "/.well-known/oauth-protected-resource/mcp"
+	}
 	mux := http.NewServeMux()
+	if oauth != nil {
+		mux.HandleFunc("/.well-known/oauth-protected-resource/mcp", func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			w.Header().Set("Cache-Control", "public, max-age=300")
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"resource":                 oauthConfig.Resource,
+				"authorization_servers":    []string{oauthConfig.Issuer},
+				"scopes_supported":         []string{"openid", "offline_access", "finance.read"},
+				"bearer_methods_supported": []string{"header"},
+			})
+		})
+	}
 	mux.HandleFunc("/mcp", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		if len(r.Header.Values("Origin")) != 0 {
@@ -42,12 +68,32 @@ func New(pool *pgxpool.Pool, hashes string) (http.Handler, error) {
 		}
 		scheme, token, ok := strings.Cut(r.Header.Get("Authorization"), " ")
 		digest := sha256.Sum256([]byte(token))
-		if !ok || len(r.Header.Values("Authorization")) != 1 || !strings.EqualFold(scheme, "Bearer") || len(token) < 32 || strings.ContainsAny(token, " \t,") || !allowed[digest] {
-			w.Header().Set("WWW-Authenticate", `Bearer realm="finance"`)
+		valid := ok && len(r.Header.Values("Authorization")) == 1 && strings.EqualFold(scheme, "Bearer") && len(token) >= 32 && !strings.ContainsAny(token, " \t,") && allowed[digest]
+		validOAuth := false
+		oauthMissingScope := false
+		if !valid && oauth != nil && ok && len(r.Header.Values("Authorization")) == 1 && strings.EqualFold(scheme, "Bearer") {
+			var err error
+			validOAuth, err = oauth.authenticate(r.Context(), token)
+			oauthMissingScope = err == nil && !validOAuth
+			if err != nil {
+				slog.Warn("Finance OAuth token rejected", "reason", err)
+			}
+		}
+		if !valid && oauthMissingScope {
+			w.Header().Set("WWW-Authenticate", `Bearer error="insufficient_scope", resource_metadata="`+metadataURL+`", scope="openid offline_access finance.read"`)
+			http.Error(w, "insufficient scope", 403)
+			return
+		}
+		if !valid && !validOAuth {
+			if oauth != nil {
+				w.Header().Set("WWW-Authenticate", `Bearer resource_metadata="`+metadataURL+`", scope="openid offline_access finance.read"`)
+			} else {
+				w.Header().Set("WWW-Authenticate", `Bearer realm="finance"`)
+			}
 			http.Error(w, "unauthorized", 401)
 			return
 		}
-		slog.Info("finance MCP request", "client_fingerprint", hex.EncodeToString(digest[:6]))
+		slog.Info("finance MCP request", "client_fingerprint", hex.EncodeToString(digest[:6]), "oauth", validOAuth)
 		http.MaxBytesHandler(h, 64<<10).ServeHTTP(w, r)
 	})
 	return mux, nil
